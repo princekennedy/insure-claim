@@ -11,8 +11,9 @@ import {
   Badge,
   EmptyState,
   Button,
+  Dialog,
 } from '@/lib/components/ui';
-import { getGarages } from '@/lib/services/garages';
+import { createGarage, getGarages } from '@/lib/services/garages';
 import type { GarageResponse, GaragePerformanceStatus } from '@/lib/types';
 import styles from './garages.module.css';
 
@@ -30,9 +31,13 @@ export default function GaragesPage() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const loadGarages = useCallback(async (pageNum = 0, city?: string) => {
     setLoading(true);
+    setError('');
     try {
       const response = await getGarages(pageNum, 12, city, query || undefined);
       setGarages((prev) =>
@@ -62,12 +67,74 @@ export default function GaragesPage() {
     loadGarages(0);
   };
 
+  const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const field = (name: string) => String(data.get(name) ?? '').trim();
+    if (!field('name') || !field('address') || !field('city') || !field('contactPhone')) {
+      setFormError('Please complete all required fields.');
+      return;
+    }
+    setSaving(true);
+    setFormError('');
+    try {
+      await createGarage({
+        name: field('name'),
+        address: field('address'),
+        city: field('city'),
+        contactPhone: field('contactPhone'),
+        contactEmail: field('contactEmail') || undefined,
+      });
+      setAdding(false);
+      setQuery('');
+      setLoading(true);
+      try {
+        const response = await getGarages(0, 12);
+        setGarages(response.content);
+        setPage(0);
+        setHasMore(!response.last);
+        setError('');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to refresh garages');
+      } finally {
+        setLoading(false);
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to add garage');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className={styles.page}>
       <PageHeader
         title="Panel Garages"
         description="Find a garage for your repair work"
+        actions={<Button type="button" onClick={() => { setFormError(''); setAdding(true); }}>Add Garage</Button>}
       />
+
+      <Dialog
+        isOpen={adding}
+        onClose={() => { if (!saving) setAdding(false); }}
+        title="Add Garage"
+        closeOnOverlay={!saving}
+        showCloseButton={!saving}
+      >
+        <form className={styles.form} onSubmit={handleCreate}>
+          <label>Name <input name="name" required maxLength={160} /></label>
+          <label>Address <input name="address" required maxLength={255} /></label>
+          <label>City <input name="city" required maxLength={80} /></label>
+          <label>Phone <input name="contactPhone" type="tel" required maxLength={32} /></label>
+          <label>Email (optional) <input name="contactEmail" type="email" maxLength={255} /></label>
+          {formError && <p className={styles.error} role="alert">{formError}</p>}
+          <div className={styles.formActions}>
+            <Button type="button" variant="secondary" disabled={saving} onClick={() => setAdding(false)}>Cancel</Button>
+            <Button type="submit" loading={saving}>Add Garage</Button>
+          </div>
+        </form>
+      </Dialog>
 
       <form onSubmit={handleSearch} className={styles.searchRow}>
         <input

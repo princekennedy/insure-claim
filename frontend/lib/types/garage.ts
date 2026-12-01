@@ -1,3 +1,11 @@
+export interface CreateGarageRequest {
+  name: string;
+  address: string;
+  city: string;
+  contactPhone: string;
+  contactEmail?: string;
+}
+
 export interface GarageResponse {
   id: number;
   code: string;

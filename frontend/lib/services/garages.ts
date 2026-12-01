@@ -1,6 +1,7 @@
 import { request } from './api';
 import type {
   GarageResponse,
+  CreateGarageRequest,
   RepairJobResponse,
   AssignGarageRequest,
   UpdateRepairJobRequest,
@@ -8,6 +9,13 @@ import type {
   GarageFeedbackResponse,
   PageResponse,
 } from '../types';
+
+export async function createGarage(data: CreateGarageRequest): Promise<GarageResponse> {
+  return request<GarageResponse>('/garages', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
 
 export async function getGarages(
   page = 0,

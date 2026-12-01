@@ -25,7 +25,7 @@ frontend/
 │   │   ├── vehicles/      # Vehicle management
 │   │   ├── policies/      # Policy management
 │   │   ├── kyc/           # KYC verification
-│   │   ├── garages/       # Garage browsing
+│   │   ├── garages/       # Garage browsing and staff creation
 │   │   └── feedback/      # Feedback management
 │   ├── api/               # API route handlers (optional)
 │   ├── layout.tsx         # Root layout
@@ -75,6 +75,10 @@ frontend/
 ```
 
 ## Getting Started
+
+The customer garage directory shows records from the backend. Staff can add panel
+garages from the staff garage page; new entries are immediately available in the
+directory. Development seed data may also appear when backend seeding is enabled.
 
 ```bash
 # Install dependencies
