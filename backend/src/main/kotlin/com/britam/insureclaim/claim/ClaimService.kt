@@ -334,9 +334,14 @@ class ClaimService(
 				"FRAUD_FLAG_BLOCKS_APPROVAL",
 			)
 		}
-		val amount = request.approvedAmount
-			?: claim.estimatedAmount
-			?: throw BusinessRuleException("An approved amount is required to approve a claim", "APPROVED_AMOUNT_REQUIRED")
+		request.approvedAmount?.let { approveRepairAmount(claim, it) }
+		request.excessPaid?.let { claim.excessPaid = it }
+	}
+
+	fun approveRepairAmount(claim: Claim, amount: java.math.BigDecimal) {
+		if (amount <= java.math.BigDecimal.ZERO) {
+			throw BusinessRuleException("The approved repair amount must be greater than zero", "INVALID_APPROVED_AMOUNT")
+		}
 		val sumInsured = claim.policy.sumInsured
 			?: throw BusinessRuleException(
 				"Set the policy's sum insured before approving a claim",
@@ -349,7 +354,6 @@ class ClaimService(
 			)
 		}
 		claim.approvedAmount = amount
-		request.excessPaid?.let { claim.excessPaid = it }
 	}
 
 	private fun applyRejection(claim: Claim, request: UpdateClaimStatusRequest) {

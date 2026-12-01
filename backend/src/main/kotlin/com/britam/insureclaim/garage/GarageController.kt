@@ -124,7 +124,7 @@ class RepairJobController(
 @Tag(name = "Garage assignment", description = "Routing an approved claim to a panel garage")
 @RestController
 @RequestMapping("/api/v1/claims")
-@PreAuthorize("hasAnyRole('AGENT', 'INSURER_ADMIN', 'ADMIN', 'STAFF')")
+@PreAuthorize("hasAnyRole('AGENT', 'INSURER_ADMIN', 'ADMIN', 'STAFF', 'OFFICER', 'MANAGER')")
 class GarageAssignmentController(
 	private val garageService: GarageService,
 	private val accountService: UserAccountService,

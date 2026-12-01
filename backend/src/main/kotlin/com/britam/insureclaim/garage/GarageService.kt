@@ -1,6 +1,8 @@
 package com.britam.insureclaim.garage
 
 import com.britam.insureclaim.claim.Claim
+import com.britam.insureclaim.claim.ClaimDocumentRepository
+import com.britam.insureclaim.claim.ClaimDocumentType
 import com.britam.insureclaim.claim.ClaimRepository
 import com.britam.insureclaim.claim.ClaimService
 import com.britam.insureclaim.claim.ClaimStatus
@@ -32,6 +34,7 @@ class GarageService(
 	private val claimService: ClaimService,
 	private val accountService: UserAccountService,
 	private val properties: GarageProperties,
+	private val claimDocuments: ClaimDocumentRepository,
 ) {
 	companion object {
 		private val log = LoggerFactory.getLogger(GarageService::class.java)
@@ -135,13 +138,24 @@ class GarageService(
 			)
 		}
 
+		if (claimDocuments.findByClaimIdOrderByUploadedAtDesc(claimId).none {
+			it.documentType == ClaimDocumentType.DAMAGE_PHOTO && it.contentType.lowercase().startsWith("image/")
+		}) {
+			throw BusinessRuleException("Upload a vehicle photo before assigning a garage", "VEHICLE_PHOTO_REQUIRED")
+		}
+		val quote = request.quotedAmount?.takeIf { it > BigDecimal.ZERO }
+			?: throw BusinessRuleException("Enter a quotation greater than zero", "QUOTATION_REQUIRED")
+		val approved = request.approvedAmount?.takeIf { it > BigDecimal.ZERO }
+			?: throw BusinessRuleException("Enter an approved repair amount greater than zero", "APPROVED_AMOUNT_REQUIRED")
+		claimService.approveRepairAmount(claim, approved)
+
 		val job = RepairJob(
 			claim = claim,
 			garage = garage,
 			referenceCode = nextReferenceCode(),
 			status = RepairJobStatus.ASSIGNED,
-			quotedAmount = request.quotedAmount,
-			approvedAmount = request.approvedAmount ?: request.quotedAmount,
+			quotedAmount = quote,
+			approvedAmount = approved,
 			estimatedDays = request.estimatedDays,
 			warrantyDays = request.warrantyDays,
 			notes = request.notes?.trim()?.takeIf { it.isNotEmpty() },

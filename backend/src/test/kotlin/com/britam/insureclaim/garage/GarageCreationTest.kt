@@ -1,16 +1,21 @@
 package com.britam.insureclaim.garage
 
 import com.britam.insureclaim.claim.Claim
+import com.britam.insureclaim.claim.ClaimDocument
+import com.britam.insureclaim.claim.ClaimDocumentRepository
+import com.britam.insureclaim.claim.ClaimDocumentType
 import com.britam.insureclaim.claim.ClaimRepository
 import com.britam.insureclaim.claim.ClaimStatus
 import com.britam.insureclaim.common.BusinessRuleException
 import com.britam.insureclaim.policy.Policy
 import com.britam.insureclaim.policy.PolicyRepository
 import com.britam.insureclaim.role.Role
+import com.britam.insureclaim.security.AuthenticatedUser
 import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserRepository
 import com.britam.insureclaim.vehicle.Vehicle
 import com.britam.insureclaim.vehicle.VehicleRepository
+import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -20,9 +25,14 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -48,7 +58,52 @@ class GarageCreationTest(
 	@Autowired private val policies: PolicyRepository,
 	@Autowired private val claims: ClaimRepository,
 	@Autowired private val jobs: RepairJobRepository,
+	@Autowired private val documents: ClaimDocumentRepository,
 ) {
+	@Test
+	fun `approval defers the amount until a photographed claim is assigned with a quotation`() {
+		val customer = users.save(User(email = "quote-customer@example.com", role = Role.CUSTOMER.code))
+		val officer = users.save(User(email = "quote-officer@example.com", role = Role.OFFICER.code))
+		val vehicle = vehicles.save(Vehicle(owner = customer, registrationNumber = "QUOTE-VEHICLE", make = "A", model = "B", year = 2020))
+		val policy = policies.save(Policy(policyNumber = "QUOTE-POLICY", customer = customer, vehicle = vehicle, sumInsured = BigDecimal("1000.00")))
+		val claim = claims.save(Claim(claimNumber = "QUOTE-CLAIM", customer = customer, vehicle = vehicle, policy = policy, status = ClaimStatus.UNDER_REVIEW))
+		val garage = garages.save(Garage(code = "GAR-QUOTE", name = "Workshop", address = "Main", city = "Colombo", contactPhone = "123"))
+		val claimId = requireNotNull(claim.id)
+		val garageId = requireNotNull(garage.id)
+
+		val principal = AuthenticatedUser(requireNotNull(officer.id), officer.email, officer.role, "Officer")
+		val auth = UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
+		mvc.perform(patch("/api/v1/claims/$claimId/status").with(authentication(auth))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""{"status":"APPROVED"}"""))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.summary.status").value("APPROVED"))
+		assertEquals(null, claim.approvedAmount)
+		val request = AssignGarageRequest(garageId = garageId, quotedAmount = BigDecimal("700.00"), approvedAmount = BigDecimal("650.00"))
+		assertEquals("VEHICLE_PHOTO_REQUIRED", assertFailsWith<BusinessRuleException> { service.assignGarage(claimId, request, officer) }.code)
+		documents.save(ClaimDocument(claim = claim, documentType = ClaimDocumentType.DAMAGE_PHOTO, contentType = "image/jpeg", fileName = "photo.jpg", sizeBytes = 1, storagePath = "photo.jpg"))
+		assertEquals("QUOTATION_REQUIRED", assertFailsWith<BusinessRuleException> {
+			service.assignGarage(claimId, AssignGarageRequest(garageId = garageId, approvedAmount = BigDecimal("650.00")), officer)
+		}.code)
+		assertEquals("APPROVED_AMOUNT_REQUIRED", assertFailsWith<BusinessRuleException> {
+			service.assignGarage(claimId, AssignGarageRequest(garageId = garageId, quotedAmount = BigDecimal("700.00")), officer)
+		}.code)
+		assertEquals("APPROVED_AMOUNT_EXCEEDS_SUM_INSURED", assertFailsWith<BusinessRuleException> {
+			service.assignGarage(claimId, request.copy(approvedAmount = BigDecimal("1001.00")), officer)
+		}.code)
+		mvc.perform(put("/api/v1/claims/$claimId/garage").with(authentication(auth))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""{"garageId":$garageId,"quotedAmount":700,"approvedAmount":650}"""))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.garage.id").value(garageId))
+		val job = jobs.findByClaimId(claimId).orElseThrow()
+		assertEquals(0, requireNotNull(job.quotedAmount).compareTo(BigDecimal("700.00")))
+		assertEquals(0, requireNotNull(job.approvedAmount).compareTo(BigDecimal("650.00")))
+		assertEquals(0, requireNotNull(claim.approvedAmount).compareTo(BigDecimal("650.00")))
+		assertEquals(ClaimStatus.GARAGE_ASSIGNED, claim.status)
+	}
+
 	@Test
 	fun `staff can create garages visible in the directory but customers cannot`() {
 		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()

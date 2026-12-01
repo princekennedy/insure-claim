@@ -143,6 +143,9 @@ class ClaimController(
 	): ClaimDetailResponse {
 		val actor = accountService.requireCustomer(currentUser.requireId())
 		val claim = claimService.findAccessible(claimId, actor)
+		if (request.status == ClaimStatus.GARAGE_ASSIGNED) {
+			throw BusinessRuleException("Assign a garage with a quotation and approved repair amount", "GARAGE_ASSIGNMENT_REQUIRED")
+		}
 		val updated = claimService.transition(claim, request.status, request, actor)
 		return claimService.toDetail(updated, actor)
 	}

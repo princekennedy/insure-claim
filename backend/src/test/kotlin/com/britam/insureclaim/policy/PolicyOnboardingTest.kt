@@ -56,7 +56,7 @@ class PolicyOnboardingTest(
 			claimNumber = "CLM-123", policy = policy, customer = customer, vehicle = vehicle,
 			status = ClaimStatus.UNDER_REVIEW, estimatedAmount = BigDecimal("500.00"),
 		))
-		val request = UpdateClaimStatusRequest(status = ClaimStatus.APPROVED)
+		val request = UpdateClaimStatusRequest(status = ClaimStatus.APPROVED, approvedAmount = BigDecimal("500.00"))
 		val missing = assertFailsWith<BusinessRuleException> {
 			claimService.transition(claim, ClaimStatus.APPROVED, request, staff)
 		}
