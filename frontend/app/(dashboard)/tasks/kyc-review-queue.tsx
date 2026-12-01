@@ -183,10 +183,15 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
   const currentNumber = documentNumber?.id === selected && documentNumber.attempt === numberAttempt ? documentNumber : null;
 
   return (
-    <section className={`${styles.page} ${styles.queue}`} id="kyc-review" aria-labelledby="kyc-review-heading">
+    <section className={`${styles.page} ${styles.queue} ${styles.kycQueue}`} id="kyc-review" aria-labelledby="kyc-review-heading" aria-busy={loading}>
       <div className={styles.queueHeader}>
-        <div>
-          <h2 id="kyc-review-heading" className={styles.srOnly}>KYC review queue</h2>
+        <div className={styles.queueIdentity}>
+          <span className={styles.queueIcon} aria-hidden="true">ID</span>
+          <div>
+            <span className={styles.queueKicker}>Identity verification</span>
+            <h2 id="kyc-review-heading">KYC review queue</h2>
+            <p className={styles.kycQueueStatus}>{loading ? 'Loading queue' : error ? 'Queue unavailable' : result ? `${result.totalElements} ${result.totalElements === 1 ? 'review' : 'reviews'}` : 'Queue unavailable'}</p>
+          </div>
         </div>
         <Button type="button" variant="secondary" size="sm" loading={loading} disabled={busy} onClick={() => void load()}>Refresh</Button>
       </div>
@@ -204,8 +209,11 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
                   disabled={busy || loading}
                   onClick={() => selectTask(task)}
                 >
-                  <span>KYC review</span>
-                  <strong>{task.customerName}</strong>
+                  <span className={styles.taskType}>KYC review</span>
+                  <span className={styles.taskPerson}>
+                    <strong>{task.customerName}</strong>
+                    <span className={styles.taskMeta}>KYC #{task.id} · Submitted {formatDateTime(task.updatedAt)}</span>
+                  </span>
                 </button>
               </li>
             ))}
@@ -265,6 +273,7 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
             <div>
               <div className={styles.reviewForm}>
                 <span className={styles.assignmentLabel}>Submitted documents</span>
+                <p className={styles.reviewNote}>Review the document images manually. The system does not detect AI-generated or altered images.</p>
                 <div className={styles.reviewActions}>
                   {openTask.hasFrontImage && <Button type="button" variant={side === 'FRONT' ? 'primary' : 'secondary'} size="sm" disabled={busy} aria-pressed={side === 'FRONT'} onClick={() => selectSide('FRONT')}>Front</Button>}
                   {openTask.hasBackImage && <Button type="button" variant={side === 'BACK' ? 'primary' : 'secondary'} size="sm" disabled={busy} aria-pressed={side === 'BACK'} onClick={() => selectSide('BACK')}>Back</Button>}

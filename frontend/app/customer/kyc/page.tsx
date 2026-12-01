@@ -152,7 +152,7 @@ export default function CustomerKycPage() {
                   label="Document Number"
                   value={documentNumber}
                   onChange={(e) => setDocumentNumber(e.target.value)}
-                  placeholder="123456789V"
+                  placeholder="As printed on your document"
                   required
                   maxLength={40}
                 />

@@ -5,6 +5,7 @@ import { EmptyState, PageHeader } from '@/lib/components/ui';
 import type { Role } from '@/lib/types/auth';
 import { KycReviewQueue } from './kyc-review-queue';
 import { TaskQueue } from './task-queue';
+import styles from './tasks.module.css';
 
 export type QueueStatus = 'loading' | 'error' | 'empty' | 'has-tasks';
 
@@ -19,11 +20,16 @@ export function TasksOverview({ role }: { role: Role }) {
   const allEmpty = showEmptyQueue(kycStatus, claimStatus, canViewClaimTasks);
 
   return (
-    <div>
-      <PageHeader title="Tasks" description="Review outstanding work and keep it moving." />
-      <KycReviewQueue onStatusChange={setKycStatus} />
-      {canViewClaimTasks && <TaskQueue role={role} onStatusChange={setClaimStatus} />}
-      {allEmpty && <EmptyState title="No tasks in the queue" description="Review tasks will appear here when available." />}
+    <div className={styles.overview}>
+      <div className={styles.overviewHeader}>
+        <span className={styles.eyebrow}>Operations desk</span>
+        <PageHeader title="Tasks" description="Review outstanding work and keep it moving." />
+      </div>
+      <div className={styles.queues}>
+        <KycReviewQueue onStatusChange={setKycStatus} />
+        {canViewClaimTasks && <TaskQueue role={role} onStatusChange={setClaimStatus} />}
+        {allEmpty && <EmptyState className={styles.emptyState} title="No tasks in the queue" description="Review tasks will appear here when available." />}
+      </div>
     </div>
   );
 }

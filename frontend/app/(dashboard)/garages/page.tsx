@@ -12,10 +12,14 @@ import {
   EmptyState,
   Button,
   Dialog,
+  Alert,
 } from '@/lib/components/ui';
-import { createGarage, getGarages } from '@/lib/services/garages';
+import { createGarage, getGarages, removeGarage } from '@/lib/services/garages';
 import type { GarageResponse, GaragePerformanceStatus } from '@/lib/types';
 import styles from './garages.module.css';
+import managementStyles from '../management.module.css';
+import customerStyles from '../customers/customers.module.css';
+import inputStyles from '@/lib/components/ui/input.module.css';
 
 function statusVariant(status: GaragePerformanceStatus): 'success' | 'warning' | 'danger' | 'secondary' {
   if (status === 'GOOD') return 'success';
@@ -29,17 +33,21 @@ export default function GaragesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [activeQuery, setActiveQuery] = useState('');
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [garageToRemove, setGarageToRemove] = useState<GarageResponse | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState('');
 
-  const loadGarages = useCallback(async (pageNum = 0, city?: string) => {
+  const loadGarages = useCallback(async (pageNum = 0, search = activeQuery) => {
     setLoading(true);
     setError('');
     try {
-      const response = await getGarages(pageNum, 12, city, query || undefined);
+      const response = await getGarages(pageNum, 12, undefined, search || undefined);
       setGarages((prev) =>
         pageNum === 0 ? response.content : [...prev, ...response.content],
       );
@@ -50,7 +58,7 @@ export default function GaragesPage() {
     } finally {
       setLoading(false);
     }
-  }, [query]);
+  }, [activeQuery]);
 
   useEffect(() => {
     getGarages(0, 12)
@@ -64,7 +72,8 @@ export default function GaragesPage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    loadGarages(0);
+    setActiveQuery(query);
+    loadGarages(0, query);
   };
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -88,6 +97,7 @@ export default function GaragesPage() {
       });
       setAdding(false);
       setQuery('');
+      setActiveQuery('');
       setLoading(true);
       try {
         const response = await getGarages(0, 12);
@@ -107,6 +117,22 @@ export default function GaragesPage() {
     }
   };
 
+  const handleRemove = async () => {
+    if (!garageToRemove) return;
+    setRemoving(true);
+    setRemoveError('');
+    try {
+      await removeGarage(garageToRemove.id);
+      setGarages((previous) => previous.filter((garage) => garage.id !== garageToRemove.id));
+      setGarageToRemove(null);
+      await loadGarages(0);
+    } catch (err) {
+      setRemoveError(err instanceof Error ? err.message : 'Failed to remove garage');
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   return (
     <div className={styles.page}>
       <PageHeader
@@ -119,21 +145,61 @@ export default function GaragesPage() {
         isOpen={adding}
         onClose={() => { if (!saving) setAdding(false); }}
         title="Add Garage"
+        size="lg"
         closeOnOverlay={!saving}
         showCloseButton={!saving}
-      >
-        <form className={styles.form} onSubmit={handleCreate}>
-          <label>Name <input name="name" required maxLength={160} /></label>
-          <label>Address <input name="address" required maxLength={255} /></label>
-          <label>City <input name="city" required maxLength={80} /></label>
-          <label>Phone <input name="contactPhone" type="tel" required maxLength={32} /></label>
-          <label>Email (optional) <input name="contactEmail" type="email" maxLength={255} /></label>
-          {formError && <p className={styles.error} role="alert">{formError}</p>}
-          <div className={styles.formActions}>
+        footer={
+          <>
             <Button type="button" variant="secondary" disabled={saving} onClick={() => setAdding(false)}>Cancel</Button>
-            <Button type="submit" loading={saving}>Add Garage</Button>
+            <Button type="submit" form="create-garage-form" loading={saving}>Create</Button>
+          </>
+        }
+      >
+        <form id="create-garage-form" className={`${managementStyles.dialogForm} ${customerStyles.customerForm}`} onSubmit={handleCreate}>
+          <p className={customerStyles.customerIntro}>Enter the garage&apos;s location and contact details.</p>
+          {formError && <Alert type="error">{formError}</Alert>}
+          <div className={customerStyles.customerGrid}>
+            <div className={inputStyles.wrapper}>
+              <label className={inputStyles.label} htmlFor="garage-name">Name <span className={inputStyles.asterisk}>*</span></label>
+              <input className={inputStyles.input} id="garage-name" name="name" required maxLength={160} />
+            </div>
+            <div className={inputStyles.wrapper}>
+              <label className={inputStyles.label} htmlFor="garage-address">Address <span className={inputStyles.asterisk}>*</span></label>
+              <input className={inputStyles.input} id="garage-address" name="address" required maxLength={255} />
+            </div>
+            <div className={inputStyles.wrapper}>
+              <label className={inputStyles.label} htmlFor="garage-city">City <span className={inputStyles.asterisk}>*</span></label>
+              <input className={inputStyles.input} id="garage-city" name="city" required maxLength={80} />
+            </div>
+            <div className={inputStyles.wrapper}>
+              <label className={inputStyles.label} htmlFor="garage-phone">Phone <span className={inputStyles.asterisk}>*</span></label>
+              <input className={inputStyles.input} id="garage-phone" name="contactPhone" type="tel" required maxLength={32} />
+            </div>
+            <div className={inputStyles.wrapper}>
+              <label className={inputStyles.label} htmlFor="garage-email">Email (optional)</label>
+              <input className={inputStyles.input} id="garage-email" name="contactEmail" type="email" maxLength={255} />
+            </div>
           </div>
         </form>
+      </Dialog>
+
+      <Dialog
+        isOpen={garageToRemove !== null}
+        onClose={() => { if (!removing) setGarageToRemove(null); }}
+        title="Remove Garage"
+        size="sm"
+        closeOnOverlay={false}
+        showCloseButton={false}
+        footer={
+          <div className={styles.confirmActions}>
+            <Button type="button" variant="danger" loading={removing} onClick={handleRemove}>Yes</Button>
+            <Button type="button" variant="primary" disabled={removing} onClick={() => setGarageToRemove(null)}>No</Button>
+          </div>
+        }
+      >
+        <p>Are you sure you want to remove {garageToRemove?.name} from the garage directory?</p>
+        <p>Existing repairs and feedback will be retained, but the garage cannot be assigned new work.</p>
+        {removeError && <p className={styles.error} role="alert">{removeError}</p>}
       </Dialog>
 
       <form onSubmit={handleSearch} className={styles.searchRow}>
@@ -143,12 +209,12 @@ export default function GaragesPage() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by name or city..."
         />
-        <Button type="submit">Search</Button>
+        <Button type="submit" disabled={loading || removing}>Search</Button>
       </form>
 
-      {error && <p className={styles.error}>{error}</p>}
+      {error && <p className={styles.error} role="alert">{error}</p>}
 
-      {!loading && garages.length === 0 ? (
+      {!loading && !error && garages.length === 0 ? (
         <EmptyState
           title="No garages available"
           description="No panel garages match your search."
@@ -157,7 +223,8 @@ export default function GaragesPage() {
         <>
           <div className={styles.grid}>
             {garages.map((garage) => (
-              <Link key={garage.id} href={`/garages/${garage.id}`} className={styles.garageLink}>
+              <div key={garage.id} className={styles.garageWrapper}>
+              <Link href={`/garages/${garage.id}`} className={styles.garageLink}>
                 <Card className={styles.garageCard}>
                   <CardHeader className={styles.garageHeader}>
                     <div>
@@ -198,6 +265,16 @@ export default function GaragesPage() {
                   </CardContent>
                 </Card>
               </Link>
+              <button
+                type="button"
+                className={styles.removeButton}
+                aria-label={`Remove ${garage.name}`}
+                disabled={loading || removing}
+                onClick={() => { setRemoveError(''); setGarageToRemove(garage); }}
+              >
+                <span aria-hidden="true">&times;</span>
+              </button>
+              </div>
             ))}
           </div>
 

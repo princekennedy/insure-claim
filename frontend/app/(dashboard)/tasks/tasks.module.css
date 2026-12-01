@@ -1,3 +1,26 @@
+.overview {
+  max-width: 1200px;
+}
+
+.overviewHeader {
+  padding: 0.25rem 0 1.5rem;
+  border-bottom: 1px solid var(--theme-border);
+}
+
+.eyebrow {
+  display: block;
+  margin-bottom: 0.55rem;
+  color: #075a9c;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.queues {
+  padding-top: 1.5rem;
+}
+
 .page {
   max-width: 1200px;
 }
@@ -14,11 +37,48 @@
 }
 
 .queue {
+  --queue-accent: #0066a8;
+  --queue-tint: #edf6fc;
+  --queue-icon: #d7ecf8;
+  --queue-text: #075a91;
   margin-bottom: 1.5rem;
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
-  border-radius: 0.5rem;
+  border-radius: 0.625rem;
   overflow: hidden;
+  box-shadow: 0 4px 16px rgba(17, 47, 72, 0.04);
+}
+
+.kycQueue {
+  --queue-accent: #087c78;
+  --queue-tint: #edf8f6;
+  --queue-icon: #d5efea;
+  --queue-text: #076660;
+}
+
+:global([data-theme='dark']) .queue {
+  --queue-accent: #6bbcf1;
+  --queue-tint: #172e43;
+  --queue-icon: #23465f;
+  --queue-text: #a4d7f7;
+  box-shadow: none;
+}
+
+:global([data-theme='dark']) .kycQueue {
+  --queue-accent: #68d0bd;
+  --queue-tint: #173834;
+  --queue-icon: #24554c;
+  --queue-text: #a4e7d9;
+}
+
+:global([data-theme='dark']) .eyebrow {
+  color: #8bc6f4;
+}
+
+.emptyState {
+  border: 1px dashed var(--theme-border);
+  border-radius: 0.625rem;
+  background: var(--theme-surface);
 }
 
 .reviewForm {
@@ -26,6 +86,14 @@
   flex-direction: column;
   gap: 0.65rem;
   width: 100%;
+}
+
+.reviewForm .reviewNote {
+  margin: 0;
+  color: var(--theme-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.45;
 }
 
 .reviewForm textarea {
@@ -76,22 +144,91 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.15rem 1.25rem;
+  padding: 1.15rem 1.25rem 1.15rem 1rem;
+  border-left: 4px solid var(--queue-accent);
   border-bottom: 1px solid var(--theme-border);
-  background: var(--theme-surface-muted);
+  background: var(--queue-tint);
+}
+
+.queueIdentity {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.queueIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+  background: var(--queue-icon);
+  color: var(--queue-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.queueKicker {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--queue-text);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .queueHeader h2 {
   margin: 0;
   color: var(--theme-text-primary);
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 700;
+  line-height: 1.25;
 }
 
 .queueHeader p {
-  margin: 0.25rem 0 0;
-  color: var(--theme-text-muted);
+  margin: 0.3rem 0 0;
+  color: var(--theme-text-secondary);
   font-size: 0.8125rem;
+}
+
+.kycQueue .queueIcon {
+  border: 1px solid var(--queue-accent);
+  border-radius: 0.3rem;
+  background: transparent;
+}
+
+.queueHeader .kycQueueStatus {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.kycQueueStatus::before {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  flex: 0 0 0.4rem;
+  border-radius: 50%;
+  background: var(--queue-accent);
+}
+
+.queueHeader .claimQueueStatus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.claimQueueStatus span {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--queue-icon);
+  border-radius: 0.25rem;
+  background: var(--theme-surface);
+  color: var(--theme-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .list {
@@ -122,9 +259,10 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 0.75rem 1rem;
   width: 100%;
-  padding: 0.8rem 1.25rem;
+  min-height: 4rem;
+  padding: 0.85rem 1.25rem;
   border: 0;
   background: transparent;
   color: var(--theme-text-primary);
@@ -135,20 +273,52 @@
 }
 
 .taskSummary:hover {
-  background: var(--theme-surface-muted);
+  background: var(--queue-tint);
+}
+
+.queue button:focus-visible,
+.reviewForm textarea:focus-visible,
+.reviewForm input:focus-visible {
+  outline: 2px solid #164a9c;
+  outline-offset: 2px;
+}
+
+:global([data-theme='dark']) .queue button:focus-visible,
+:global([data-theme='dark']) .reviewForm textarea:focus-visible,
+:global([data-theme='dark']) .reviewForm input:focus-visible {
+  outline-color: #a8d7ff;
 }
 
 .taskSummary:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .taskSummary:disabled {
   cursor: wait;
 }
 
-.taskSummary span {
-  color: var(--theme-text-muted);
+.taskType {
+  flex: 0 0 6.5rem;
+  color: var(--queue-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.taskPerson {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.taskPerson strong, .taskMeta {
+  overflow-wrap: anywhere;
+}
+
+.taskMeta {
+  color: var(--theme-text-secondary);
+  font-size: 0.8125rem;
 }
 
 .taskSummary::after {
@@ -156,6 +326,7 @@
   width: 0.5rem;
   height: 0.5rem;
   margin-left: auto;
+  color: var(--queue-accent);
   border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
   transform: rotate(-45deg);
@@ -185,8 +356,13 @@
 }
 
 .claimLink:focus-visible, .select:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid #164a9c;
   outline-offset: 3px;
+}
+
+:global([data-theme='dark']) .claimLink:focus-visible,
+:global([data-theme='dark']) .select:focus-visible {
+  outline-color: #a8d7ff;
 }
 
 .linkArrow {
@@ -296,6 +472,39 @@
   .itemDetails {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
+  }
+
+  @media (max-width: 480px) {
+    .overviewHeader {
+      padding-bottom: 1.25rem;
+    }
+
+    .queues {
+      padding-top: 1.25rem;
+    }
+
+    .queueHeader {
+      align-items: flex-start;
+      padding: 1rem 0.85rem;
+    }
+
+    .queueIdentity {
+      gap: 0.65rem;
+    }
+
+    .queueIcon {
+      flex-basis: 2.25rem;
+      height: 2.25rem;
+    }
+
+    .taskSummary {
+      gap: 0.3rem 0.75rem;
+      padding: 0.85rem 1rem;
+    }
+
+    .taskType {
+      flex-basis: 100%;
+    }
   }
 
   .assignment {

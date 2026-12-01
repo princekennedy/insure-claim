@@ -147,9 +147,16 @@ export function TaskQueue({ role, onStatusChange }: {
           {tasks.length > 0 ? (
             <section className={styles.queue} aria-labelledby="queue-heading" aria-busy={loading}>
               <div className={styles.queueHeader}>
-                <div>
-                  <h2 id="queue-heading">Claim review queue</h2>
-                  <p>{tasks.length} {tasks.length === 1 ? 'task' : 'tasks'} · {unassigned} unassigned</p>
+                <div className={styles.queueIdentity}>
+                  <span className={styles.queueIcon} aria-hidden="true">CL</span>
+                  <div>
+                    <span className={styles.queueKicker}>Claims operations</span>
+                    <h2 id="queue-heading">Claim review queue</h2>
+                    <p className={styles.claimQueueStatus}>
+                      <span>{tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}</span>
+                      <span>{unassigned} unassigned</span>
+                    </p>
+                  </div>
                 </div>
                 <Button type="button" variant="secondary" size="sm" loading={loading} disabled={updating} onClick={() => void reloadTasks()}>
                   Refresh
@@ -159,8 +166,11 @@ export function TaskQueue({ role, onStatusChange }: {
                 {tasks.map((task) => (
                   <li className={styles.item} key={task.id}>
                     <button type="button" className={styles.taskSummary} aria-haspopup="dialog" disabled={loading || updating} onClick={() => setOpenTaskId(task.id)}>
-                      <span>Claim</span>
-                      <strong>{task.customerName}</strong>
+                      <span className={styles.taskType}>Claim</span>
+                      <span className={styles.taskPerson}>
+                        <strong>{task.customerName}</strong>
+                        <span className={styles.taskMeta}>{task.claimNumber} · {task.assigneeId == null ? 'Unassigned' : task.assigneeName || `Officer #${task.assigneeId}`}</span>
+                      </span>
                     </button>
                   </li>
                 ))}

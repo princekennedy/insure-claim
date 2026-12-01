@@ -78,7 +78,13 @@ frontend/
 
 The customer garage directory shows records from the backend. Staff can add panel
 garages from the staff garage page; new entries are immediately available in the
-directory. Development seed data may also appear when backend seeding is enabled.
+directory. Removing a garage hides it from the directory and prevents new
+assignments while retaining existing repairs and feedback. Development seed data
+may also appear when backend seeding is enabled.
+
+National ID numbers are not screened against a format or an NRB database. Staff
+review the submitted documents manually; the system does not detect AI-generated
+or altered images.
 
 ```bash
 # Install dependencies

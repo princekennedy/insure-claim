@@ -17,6 +17,10 @@ export async function createGarage(data: CreateGarageRequest): Promise<GarageRes
   });
 }
 
+export async function removeGarage(garageId: number): Promise<void> {
+  return request<void>(`/garages/${garageId}`, { method: 'DELETE' });
+}
+
 export async function getGarages(
   page = 0,
   size = 20,

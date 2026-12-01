@@ -96,7 +96,7 @@ export default function RegisterPage() {
         name="nic"
         value={formData.nic}
         onChange={handleChange}
-        placeholder="e.g., 123456789V"
+        placeholder="As printed on your ID"
         hint="Optional"
       />
 
