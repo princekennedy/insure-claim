@@ -34,10 +34,13 @@ function toQuery(params: Record<string, unknown>): string {
   return text ? `?${text}` : '';
 }
 
-export async function fileClaim(data: FileClaimRequest): Promise<ClaimDetailResponse> {
+export async function fileClaim(data: FileClaimRequest, policeReport: File): Promise<ClaimDetailResponse> {
+  const formData = new FormData();
+  formData.append('claim', new Blob([JSON.stringify(data)], { type: 'application/json' }), 'claim.json');
+  formData.append('policeReport', policeReport);
   return request<ClaimDetailResponse>('/claims', {
     method: 'POST',
-    body: JSON.stringify(data),
+    body: formData,
   });
 }
 

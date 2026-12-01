@@ -9,6 +9,16 @@
   margin-bottom: 1.5rem;
 }
 
+.page .claimFormContent {
+  text-align: left;
+}
+
+.claimFormContent form p {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--theme-text-muted);
+}
+
 .toolbar {
   display: flex;
   align-items: center;

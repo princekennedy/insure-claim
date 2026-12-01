@@ -1,3 +1,10 @@
+.form input,
+.form select,
+.form textarea,
+.form button {
+  font-family: inherit;
+}
+
 .formGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -19,4 +26,35 @@
   font-size: 0.875rem;
   color: var(--theme-text-secondary);
   cursor: pointer;
+}
+
+.attachments {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.attachments input[type='file'] {
+  max-width: 100%;
+}
+
+.attachments input[type='file']::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background-color: #0066cc;
+  color: white;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.attachments input[type='file']:hover:not(:disabled)::file-selector-button {
+  background-color: #0055aa;
+}
+
+.attachments input[type='file']:disabled::file-selector-button {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

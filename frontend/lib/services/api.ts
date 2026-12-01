@@ -19,10 +19,9 @@ class ApiError extends Error {
   }
 }
 
-function getAuthHeaders(): HeadersInit {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
+function getAuthHeaders(isMultipart: boolean): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (!isMultipart) headers['Content-Type'] = 'application/json';
 
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('accessToken');
@@ -86,7 +85,7 @@ async function request<T>(
   const response = await fetch(url, {
     ...options,
     headers: {
-      ...getAuthHeaders(),
+      ...getAuthHeaders(options.body instanceof FormData),
       ...options.headers,
     },
   });

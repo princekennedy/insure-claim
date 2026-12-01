@@ -73,6 +73,7 @@ export default function CustomerClaimsPage() {
     () => typeof window !== 'undefined'
       && new URLSearchParams(window.location.search).get('newClaim') === 'true',
   );
+  const [claimSubmitting, setClaimSubmitting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -250,7 +251,7 @@ export default function CustomerClaimsPage() {
                     <Badge variant={statusVariant(displayStatus)}>
                       {CLAIM_STATUS_LABELS[displayStatus]}
                     </Badge>
-                    {claim.approvedAmount !== null && (
+                    {claim.approvedAmount !== null && claim.approvedAmount !== undefined && (
                       <span className={styles.amount}>
                         {formatCurrency(claim.approvedAmount)} approved
                       </span>
@@ -277,9 +278,17 @@ export default function CustomerClaimsPage() {
 
       <Dialog
         isOpen={claimFormOpen}
-        onClose={() => setClaimFormOpen(false)}
+        onClose={() => {
+          if (claimSubmitting) return;
+          setClaimFormOpen(false);
+          setPage(0);
+          setRetryKey((key) => key + 1);
+        }}
+        closeOnOverlay={!claimSubmitting}
+        showCloseButton={!claimSubmitting}
         title="Apply for a New Claim"
         size="lg"
+        classNames={{ content: styles.claimFormContent }}
       >
         {claimFormOpen && (
           <ClaimSubmissionForm
@@ -289,6 +298,7 @@ export default function CustomerClaimsPage() {
               setRetryKey((key) => key + 1);
             }}
             onAddVehicle={() => router.push('/vehicles')}
+            onSubmittingChange={setClaimSubmitting}
           />
         )}
       </Dialog>

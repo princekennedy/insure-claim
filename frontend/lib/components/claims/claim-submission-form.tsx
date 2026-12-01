@@ -17,7 +17,7 @@ import {
 } from '@/lib/components/ui';
 import { getVehicles } from '@/lib/services/vehicles';
 import { getPolicies } from '@/lib/services/policies';
-import { fileClaim } from '@/lib/services/claims';
+import { fileClaim, uploadDocument } from '@/lib/services/claims';
 import { INCIDENT_TYPE_LABELS } from '@/lib/types/claim';
 import type { VehicleResponse, PolicyResponse, IncidentType } from '@/lib/types';
 import styles from './claim-submission-form.module.css';
@@ -25,17 +25,28 @@ import styles from './claim-submission-form.module.css';
 interface ClaimSubmissionFormProps {
   onSuccess: (claimId: number) => void;
   onAddVehicle: () => void;
+  onSubmittingChange?: (submitting: boolean) => void;
 }
+
+type Attachment = {
+  file: File;
+  documentType: 'DAMAGE_PHOTO';
+};
 
 export function ClaimSubmissionForm({
   onSuccess,
   onAddVehicle,
+  onSubmittingChange,
 }: ClaimSubmissionFormProps) {
   const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
   const [policies, setPolicies] = useState<PolicyResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [policeReport, setPoliceReport] = useState<File | null>(null);
+  const [vehicleImages, setVehicleImages] = useState<File[]>([]);
+  const [submittedClaimId, setSubmittedClaimId] = useState<number | null>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
 
   const [form, setForm] = useState({
     vehicleId: '',
@@ -43,8 +54,6 @@ export function ClaimSubmissionForm({
     incidentDate: new Date().toISOString().slice(0, 10),
     incidentLocation: '',
     description: '',
-    estimatedAmount: '',
-    reportedByPolice: false,
     thirdPartyInvolved: false,
     requiresKyc: true,
   });
@@ -78,8 +87,28 @@ export function ClaimSubmissionForm({
       setError('Please select a vehicle and incident type');
       return;
     }
+    if (!policeReport) {
+      setError('Please attach a police report PDF.');
+      return;
+    }
+
+    if (policeReport.size === 0 || policeReport.size > 10 * 1024 * 1024 || policeReport.type !== 'application/pdf') {
+      setError(`${policeReport.name} must be a non-empty PDF, no larger than 10 MB.`);
+      return;
+    }
+    const attachments: Attachment[] = vehicleImages.map((file) => ({ file, documentType: 'DAMAGE_PHOTO' }));
+    const invalidAttachment = attachments.find(({ file }) =>
+      file.size === 0 ||
+      file.size > 10 * 1024 * 1024 ||
+      !['image/jpeg', 'image/png', 'image/webp', 'image/heic'].includes(file.type),
+    );
+    if (invalidAttachment) {
+      setError(`${invalidAttachment.file.name} must be a non-empty JPEG, PNG, WebP or HEIC image, no larger than 10 MB.`);
+      return;
+    }
 
     setSubmitting(true);
+    onSubmittingChange?.(true);
     try {
       const result = await fileClaim({
         vehicleId: Number(form.vehicleId),
@@ -87,15 +116,47 @@ export function ClaimSubmissionForm({
         incidentDate: form.incidentDate,
         incidentLocation: form.incidentLocation || undefined,
         description: form.description,
-        estimatedAmount: form.estimatedAmount ? Number(form.estimatedAmount) : undefined,
-        reportedByPolice: form.reportedByPolice,
+        reportedByPolice: true,
         thirdPartyInvolved: form.thirdPartyInvolved,
         requiresKyc: form.requiresKyc,
-      });
-      onSuccess(result.summary.id);
+      }, policeReport);
+      setPendingAttachments(attachments);
+      setSubmittedClaimId(result.summary.id);
+      await uploadAttachments(result.summary.id, attachments);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to file claim');
+    } finally {
       setSubmitting(false);
+      onSubmittingChange?.(false);
+    }
+  };
+
+  const uploadAttachments = async (claimId: number, attachments: Attachment[]) => {
+    for (let index = 0; index < attachments.length; index += 1) {
+      const attachment = attachments[index];
+      try {
+        await uploadDocument(claimId, attachment.file, attachment.documentType);
+      } catch (err) {
+        setPendingAttachments(attachments.slice(index));
+        const message = err instanceof Error ? err.message : 'Upload failed';
+        setError(`Claim #${claimId} was submitted, but ${attachment.file.name} could not be uploaded: ${message}. Retry the remaining attachments or continue without them.`);
+        return;
+      }
+    }
+    setPendingAttachments([]);
+    onSuccess(claimId);
+  };
+
+  const retryAttachments = async () => {
+    if (submittedClaimId === null) return;
+    setError('');
+    setSubmitting(true);
+    onSubmittingChange?.(true);
+    try {
+      await uploadAttachments(submittedClaimId, pendingAttachments);
+    } finally {
+      setSubmitting(false);
+      onSubmittingChange?.(false);
     }
   };
 
@@ -116,6 +177,32 @@ export function ClaimSubmissionForm({
     );
   }
 
+  if (submittedClaimId !== null) {
+    return (
+      <>
+        {error && <Alert type="error">{error}</Alert>}
+        <Card>
+          <CardHeader><CardTitle>Remaining attachments</CardTitle></CardHeader>
+          <CardContent>
+            <ul>
+              {pendingAttachments.map((attachment, index) => (
+                <li key={index}>{attachment.file.name}</li>
+              ))}
+            </ul>
+          </CardContent>
+          <CardFooter>
+            <Button type="button" onClick={retryAttachments} loading={submitting}>
+              Retry uploads
+            </Button>
+            <Button type="button" variant="secondary" disabled={submitting} onClick={() => onSuccess(submittedClaimId)}>
+              Continue without remaining attachments
+            </Button>
+          </CardFooter>
+        </Card>
+      </>
+    );
+  }
+
   const validVehicles = vehicles.filter((vehicle) => policyForVehicle(String(vehicle.id)));
   const ownedVehicles = validVehicles.length > 0 ? validVehicles : vehicles;
 
@@ -123,7 +210,7 @@ export function ClaimSubmissionForm({
     <>
       {error && <Alert type="error" onDismiss={() => setError('')}>{error}</Alert>}
 
-      <form onSubmit={handleSubmit}>
+      <form className={styles.form} onSubmit={handleSubmit}>
         <Card>
           <CardHeader>
             <CardTitle>Incident Details</CardTitle>
@@ -179,16 +266,6 @@ export function ClaimSubmissionForm({
                 onChange={(event) => setForm({ ...form, incidentLocation: event.target.value })}
                 placeholder="Road, town or landmark"
               />
-
-              <Input
-                label="Estimated Damage (LKR)"
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.estimatedAmount}
-                onChange={(event) => setForm({ ...form, estimatedAmount: event.target.value })}
-                placeholder="0.00"
-              />
             </div>
 
             <Textarea
@@ -206,15 +283,6 @@ export function ClaimSubmissionForm({
               <label className={styles.checkLabel}>
                 <input
                   type="checkbox"
-                  checked={form.reportedByPolice}
-                  onChange={(event) => setForm({ ...form, reportedByPolice: event.target.checked })}
-                />
-                Incident was reported to police
-              </label>
-
-              <label className={styles.checkLabel}>
-                <input
-                  type="checkbox"
                   checked={form.thirdPartyInvolved}
                   onChange={(event) => setForm({ ...form, thirdPartyInvolved: event.target.checked })}
                 />
@@ -229,6 +297,27 @@ export function ClaimSubmissionForm({
                 />
                 KYC verification required
               </label>
+            </div>
+
+            <div className={styles.attachments}>
+              <Input
+                label="Police report"
+                type="file"
+                accept="application/pdf,.pdf"
+                hint="PDF, up to 10 MB"
+                required
+                disabled={submitting}
+                onChange={(event) => setPoliceReport(event.target.files?.[0] ?? null)}
+              />
+              <Input
+                label="Vehicle images (optional)"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic"
+                multiple
+                hint="Optional: JPEG, PNG, WebP or HEIC, up to 10 MB per image. The insurer will physically inspect the vehicle."
+                disabled={submitting}
+                onChange={(event) => setVehicleImages(Array.from(event.target.files ?? []))}
+              />
             </div>
           </CardContent>
           <CardFooter>

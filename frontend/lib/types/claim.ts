@@ -22,7 +22,7 @@ export interface ClaimSummaryResponse {
   vehicleLabel: string;
   policyNumber: string;
   estimatedAmount: number | null;
-  approvedAmount: number | null;
+  approvedAmount?: number | null;
   netSettlement: number;
   excessAmount: number;
   isFraudFlagged: boolean;
