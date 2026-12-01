@@ -4,13 +4,24 @@ import com.britam.insureclaim.feedback.GarageFeedback
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.DecimalMax
 import jakarta.validation.constraints.DecimalMin
+import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import java.math.BigDecimal
 import java.time.Instant
+
+@Schema(name = "CreateGarageRequest")
+data class CreateGarageRequest(
+	@field:NotBlank @field:Size(max = 160) val name: String,
+	@field:NotBlank @field:Size(max = 255) val address: String,
+	@field:NotBlank @field:Size(max = 80) val city: String,
+	@field:NotBlank @field:Size(max = 32) val contactPhone: String,
+	@field:Email @field:Size(max = 255) val contactEmail: String? = null,
+)
 
 @Schema(name = "GarageResponse", description = "Panel garage as shown to customers and staff")
 data class GarageResponse(

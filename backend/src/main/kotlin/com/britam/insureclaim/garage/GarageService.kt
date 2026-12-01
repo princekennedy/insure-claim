@@ -22,6 +22,7 @@ import java.math.RoundingMode
 import java.security.SecureRandom
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 @Service
 class GarageService(
@@ -37,6 +38,19 @@ class GarageService(
 		private val random = SecureRandom()
 
 		private const val REFERENCE_PREFIX = "RJ"
+	}
+
+	@Transactional
+	fun createGarage(request: CreateGarageRequest): GarageResponse {
+		val garage = Garage(
+			code = "GAR-${UUID.randomUUID().toString().replace("-", "").take(20)}",
+			name = request.name.trim(),
+			address = request.address.trim(),
+			city = request.city.trim(),
+			contactPhone = request.contactPhone.trim(),
+			contactEmail = request.contactEmail.trimOrNull(),
+		)
+		return GarageResponse.from(garageRepository.save(garage))
 	}
 
 	@Transactional(readOnly = true)

@@ -11,10 +11,13 @@ import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -29,6 +32,13 @@ class GarageController(
 	private val feedbackService: GarageFeedbackService,
 	private val currentUser: CurrentUserResolver,
 ) {
+
+	@Operation(summary = "Add a panel garage")
+	@PostMapping
+	@PreAuthorize("hasAnyRole('AGENT', 'INSURER_ADMIN', 'ADMIN', 'STAFF', 'OFFICER', 'MANAGER')")
+	@Auditable(action = "GARAGE_CREATE", description = "Added a panel garage", entityType = "GARAGE", entityIdFromResponse = true)
+	fun create(@Valid @RequestBody request: CreateGarageRequest): ResponseEntity<GarageResponse> =
+		ResponseEntity.status(HttpStatus.CREATED).body(garageService.createGarage(request))
 
 	@Operation(
 		summary = "Browse panel garages",
