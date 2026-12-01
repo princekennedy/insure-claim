@@ -40,6 +40,15 @@ class GarageController(
 	fun create(@Valid @RequestBody request: CreateGarageRequest): ResponseEntity<GarageResponse> =
 		ResponseEntity.status(HttpStatus.CREATED).body(garageService.createGarage(request))
 
+	@Operation(summary = "Remove a garage from the directory", description = "Existing repairs and feedback are retained.")
+	@DeleteMapping("/{garageId}")
+	@PreAuthorize("hasAnyRole('AGENT', 'INSURER_ADMIN', 'ADMIN', 'STAFF', 'OFFICER', 'MANAGER')")
+	@Auditable(action = "GARAGE_REMOVE", description = "Removed a garage from the directory", entityType = "GARAGE")
+	fun remove(@PathVariable garageId: Long): ResponseEntity<Void> {
+		garageService.removeGarage(garageId)
+		return ResponseEntity.noContent().build()
+	}
+
 	@Operation(
 		summary = "Browse panel garages",
 		description = "Only garages that are active and permitted to take work are returned.",

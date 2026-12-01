@@ -53,6 +53,14 @@ class GarageService(
 		return GarageResponse.from(garageRepository.save(garage))
 	}
 
+	@Transactional
+	fun removeGarage(garageId: Long) {
+		val garage = garageRepository.findById(garageId)
+			.orElseThrow { NotFoundException("Garage", garageId) }
+		garage.active = false
+		garageRepository.save(garage)
+	}
+
 	@Transactional(readOnly = true)
 	fun searchGarages(
 		city: String?,

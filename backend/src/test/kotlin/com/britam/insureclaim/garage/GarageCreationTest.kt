@@ -1,7 +1,20 @@
 package com.britam.insureclaim.garage
 
+import com.britam.insureclaim.claim.Claim
+import com.britam.insureclaim.claim.ClaimRepository
+import com.britam.insureclaim.claim.ClaimStatus
+import com.britam.insureclaim.common.BusinessRuleException
+import com.britam.insureclaim.policy.Policy
+import com.britam.insureclaim.policy.PolicyRepository
+import com.britam.insureclaim.role.Role
+import com.britam.insureclaim.user.User
+import com.britam.insureclaim.user.UserRepository
+import com.britam.insureclaim.vehicle.Vehicle
+import com.britam.insureclaim.vehicle.VehicleRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -9,6 +22,7 @@ import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -29,6 +43,11 @@ class GarageCreationTest(
 	@Autowired private val context: WebApplicationContext,
 	@Autowired private val garages: GarageRepository,
 	@Autowired private val service: GarageService,
+	@Autowired private val users: UserRepository,
+	@Autowired private val vehicles: VehicleRepository,
+	@Autowired private val policies: PolicyRepository,
+	@Autowired private val claims: ClaimRepository,
+	@Autowired private val jobs: RepairJobRepository,
 ) {
 	@Test
 	fun `staff can create garages visible in the directory but customers cannot`() {
@@ -64,5 +83,48 @@ class GarageCreationTest(
 				.andExpect(status().isBadRequest)
 		}
 		assertEquals(0L, garages.count())
+	}
+
+	@Test
+	fun `staff removal hides the garage and preserves existing repairs`() {
+		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
+		val customer = users.save(User(email = "garage-customer@example.com", fullName = "Customer", role = Role.CUSTOMER.code))
+		val staff = users.save(User(email = "garage-staff@example.com", fullName = "Staff", role = Role.AGENT.code))
+		val vehicle = vehicles.save(Vehicle(owner = customer, registrationNumber = "GAR-VEHICLE", make = "A", model = "B", year = 2020))
+		val policy = policies.save(Policy(policyNumber = "GAR-POLICY", customer = customer, vehicle = vehicle))
+		val claim = claims.save(Claim(claimNumber = "GAR-CLAIM", customer = customer, vehicle = vehicle, policy = policy))
+		val garage = garages.save(Garage(code = "GAR-TEST", name = "Workshop", address = "Main Street", city = "Colombo", contactPhone = "123"))
+		val garageId = requireNotNull(garage.id)
+		val job = jobs.save(RepairJob(claim = claim, garage = garage, referenceCode = "RJ-TEST"))
+
+		mvc.perform(delete("/api/v1/garages/$garageId").with(user("customer").roles("CUSTOMER")))
+			.andExpect(status().isForbidden)
+		assertTrue(garages.findById(garageId).orElseThrow().active)
+
+		mvc.perform(delete("/api/v1/garages/$garageId").with(user("staff").roles("AGENT")))
+			.andExpect(status().isNoContent)
+		assertTrue(service.searchGarages(null, null, 0, 20).empty)
+		assertFalse(garages.findById(garageId).orElseThrow().isAcceptingWork)
+		assertEquals(garageId, jobs.findById(requireNotNull(job.id)).orElseThrow().garage.id)
+
+		val nextClaim = claims.save(Claim(
+			claimNumber = "GAR-NEXT", customer = customer, vehicle = vehicle, policy = policy, status = ClaimStatus.APPROVED,
+		))
+		val error = assertFailsWith<BusinessRuleException> {
+			service.assignGarage(requireNotNull(nextClaim.id), AssignGarageRequest(garageId = garageId), staff)
+		}
+		assertEquals("GARAGE_NOT_ACCEPTING_WORK", error.code)
+		mvc.perform(delete("/api/v1/garages/999999").with(user("staff").roles("AGENT")))
+			.andExpect(status().isNotFound)
+	}
+
+	@Test
+	fun `all staff roles can remove garages`() {
+		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
+		for (role in listOf("AGENT", "INSURER_ADMIN", "ADMIN", "OFFICER", "MANAGER", "STAFF")) {
+			val garage = garages.save(Garage(code = "GAR-$role", name = "Workshop", address = "Main", city = "Colombo", contactPhone = "123"))
+			mvc.perform(delete("/api/v1/garages/${garage.id}").with(user("staff").roles(role)))
+				.andExpect(status().isNoContent)
+		}
 	}
 }
