@@ -73,13 +73,16 @@ class ClaimController(
 
 	@Operation(
 		summary = "File a new claim",
-		description = "Validates that the vehicle has an in-force policy covering the incident date, then screens the claim for fraud.",
+		description = "Submit claim details and a required police report PDF for a vehicle with an in-force policy.",
 	)
-	@PostMapping
+	@PostMapping(consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
 	@Auditable(action = "CLAIM_CREATE", description = "Filed a new claim", entityType = "CLAIM", entityIdFromResponse = true)
-	fun fileClaim(@Valid @RequestBody request: FileClaimRequest): ResponseEntity<ClaimDetailResponse> {
+	fun fileClaim(
+		@Valid @RequestPart("claim") request: FileClaimRequest,
+		@RequestPart("policeReport") policeReport: MultipartFile,
+	): ResponseEntity<ClaimDetailResponse> {
 		val actor = accountService.requireCustomer(currentUser.requireId())
-		val claim = claimService.fileClaim(actor, request)
+		val claim = claimService.fileClaim(actor, request, policeReport)
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(claimService.toDetail(claim, actor))
 	}

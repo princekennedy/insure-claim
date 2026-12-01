@@ -1,6 +1,8 @@
 package com.britam.insureclaim.task
 
 import com.britam.insureclaim.claim.Claim
+import com.britam.insureclaim.claim.ClaimController
+import com.britam.insureclaim.claim.ClaimDocumentType
 import com.britam.insureclaim.claim.ClaimRepository
 import com.britam.insureclaim.claim.ClaimService
 import com.britam.insureclaim.claim.ClaimStatus
@@ -8,6 +10,7 @@ import com.britam.insureclaim.claim.FileClaimRequest
 import com.britam.insureclaim.claim.IncidentType
 import com.britam.insureclaim.claim.UpdateClaimStatusRequest
 import com.britam.insureclaim.common.BusinessRuleException
+import com.britam.insureclaim.common.BadRequestException
 import com.britam.insureclaim.common.ConflictException
 import com.britam.insureclaim.common.ForbiddenException
 import com.britam.insureclaim.policy.Policy
@@ -27,6 +30,12 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.mock.web.MockMultipartFile
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.test.annotation.DirtiesContext
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
 @SpringBootTest(properties = [
@@ -45,6 +54,7 @@ class ClaimReviewTaskTest(
 	@Autowired private val policies: PolicyRepository,
 	@Autowired private val claims: ClaimRepository,
 	@Autowired private val claimService: ClaimService,
+	@Autowired private val claimController: ClaimController,
 	@Autowired private val tasks: ClaimReviewTaskRepository,
 	@Autowired private val assignments: ClaimReviewTaskAssignmentRepository,
 	@Autowired private val service: ClaimReviewTaskService,
@@ -79,13 +89,71 @@ class ClaimReviewTaskTest(
 		val claim = claimService.fileClaim(customer, FileClaimRequest(
 			vehicleId = requireNotNull(vehicle.id), incidentType = IncidentType.GLASS,
 			incidentDate = LocalDate.now(), description = "Vehicle window was damaged",
-			requiresKyc = true,
-		))
+			requiresKyc = true, reportedByPolice = true,
+		), MockMultipartFile("policeReport", "report.pdf", "application/pdf", "report".toByteArray()))
 		val officer = user("officer", Role.OFFICER.code)
 		val task = service.list(officer).single()
 		assertEquals(ClaimStatus.KYC_PENDING, claim.status)
 		assertEquals(claim.id, task.claimId)
+		assertEquals(ClaimDocumentType.POLICE_REPORT, claim.documents.single().documentType)
+		assertEquals(true, claim.reportedByPolice)
 		assertNull(task.assigneeId)
+	}
+
+	@Test
+	fun `multipart claim submission requires and stores the report`() {
+		val customer = user("customer", Role.CUSTOMER.code)
+		val vehicle = vehicleAndPolicy(customer)
+		val principal = AuthenticatedUser(requireNotNull(customer.id), customer.email, customer.role, "Customer")
+		SecurityContextHolder.getContext().authentication =
+			UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		try {
+			val mvc = MockMvcBuilders.standaloneSetup(claimController).build()
+			fun details() = MockMultipartFile(
+				"claim", "claim.json", "application/json",
+				"""{"vehicleId":${vehicle.id},"incidentType":"GLASS","incidentDate":"${LocalDate.now()}","description":"Vehicle window was damaged"}""".toByteArray(),
+			)
+			mvc.perform(multipart("/api/v1/claims").file(details()))
+				.andExpect(status().isBadRequest)
+			mvc.perform(multipart("/api/v1/claims").file(details()).file(
+				MockMultipartFile("policeReport", "report.pdf", "application/pdf", "report".toByteArray()),
+			)).andExpect(status().isCreated)
+			assertEquals(ClaimDocumentType.POLICE_REPORT, claims.findAll().single().documents.single().documentType)
+		} finally {
+			SecurityContextHolder.clearContext()
+		}
+	}
+
+	@Test
+	fun `claim submission rejects empty and non PDF reports`() {
+		val customer = user("customer", Role.CUSTOMER.code)
+		val request = FileClaimRequest(
+			vehicleId = 1, incidentType = IncidentType.GLASS,
+			incidentDate = LocalDate.now(), description = "Vehicle window was damaged",
+		)
+		for (report in listOf(
+			MockMultipartFile("policeReport", "report.pdf", "application/pdf", byteArrayOf()),
+			MockMultipartFile("policeReport", "report.jpg", "image/jpeg", "image".toByteArray()),
+		)) {
+			assertFailsWith<BusinessRuleException> { claimService.fileClaim(customer, request, report) }
+		}
+		assertEquals(0, claims.count())
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+	fun `a failed report upload rolls back the claim`() {
+		val customer = user("upload-failure", Role.CUSTOMER.code)
+		val vehicle = vehicleAndPolicy(customer)
+		val request = FileClaimRequest(
+			vehicleId = requireNotNull(vehicle.id), incidentType = IncidentType.GLASS,
+			incidentDate = LocalDate.now(), description = "Vehicle window was damaged",
+		)
+		val report = MockMultipartFile("policeReport", "report.pdf", "application/pdf", ByteArray(10 * 1024 * 1024 + 1))
+		val before = claims.count()
+		assertFailsWith<BadRequestException> { claimService.fileClaim(customer, request, report) }
+		assertEquals(before, claims.count())
 	}
 
 	@Test

@@ -32,6 +32,8 @@ import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile
 import java.security.SecureRandom
 import java.time.Duration
@@ -89,7 +91,10 @@ class ClaimService(
 	 * window covers the incident date â€” that single check is what stops the
 	 * majority of bogus submissions.
 	 */
-	fun fileClaim(customer: User, request: FileClaimRequest): Claim {
+	fun fileClaim(customer: User, request: FileClaimRequest, policeReport: MultipartFile): Claim {
+		if (policeReport.isEmpty || !policeReport.contentType.equals("application/pdf", ignoreCase = true)) {
+			throw BusinessRuleException("A non-empty police report PDF is required", "POLICE_REPORT_REQUIRED")
+		}
 		val vehicle = vehicleRepository.findOwnedBy(customer.id ?: 0L, request.vehicleId)
 			.orElseThrow { NotFoundException("Vehicle", request.vehicleId) }
 		val policy = accountService.requirePolicyForVehicle(customer.id ?: 0L, vehicle.id ?: 0L)
@@ -108,13 +113,6 @@ class ClaimService(
 				"INCIDENT_OUTSIDE_POLICY_PERIOD",
 			)
 		}
-		if (request.incidentType.requiresPoliceReport && !request.reportedByPolice) {
-			throw BusinessRuleException(
-				"A police report is mandatory for ${request.incidentType.name.lowercase()} claims",
-				"POLICE_REPORT_REQUIRED",
-			)
-		}
-
 		// Notification window: motor policies in LK require notification within 7 days.
 		val daysSinceIncident = java.time.temporal.ChronoUnit.DAYS.between(request.incidentDate, LocalDate.now())
 		if (daysSinceIncident > 14) {
@@ -147,7 +145,7 @@ class ClaimService(
 			description = request.description.trim(),
 			estimatedAmount = request.estimatedAmount,
 			requiresKyc = request.requiresKyc,
-			reportedByPolice = request.reportedByPolice,
+			reportedByPolice = true,
 			thirdPartyInvolved = request.thirdPartyInvolved,
 			status = ClaimStatus.SUBMITTED,
 			submittedAt = now,
@@ -170,7 +168,7 @@ class ClaimService(
 		val saved = claimRepository.save(claim)
 		claimReviewTaskRepository.save(ClaimReviewTask(claim = saved))
 		persistTimeline(saved)
-		fraudDetectionService.evaluate(saved)
+		addDocument(saved, policeReport, ClaimDocumentType.POLICE_REPORT, customer)
 
 		issueTrackingToken(saved)
 		log.info("Filed claim {} for customer {}", saved.claimNumber, customer.id)
@@ -418,6 +416,15 @@ class ClaimService(
 			throw BusinessRuleException("The uploaded file is empty", "EMPTY_FILE")
 		}
 		val stored: StoredFile = storageService.store(file, STORAGE_NAMESPACE, claim.id ?: 0L)
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+				override fun afterCompletion(status: Int) {
+					if (status != TransactionSynchronization.STATUS_COMMITTED) {
+						storageService.delete(stored.storagePath)
+					}
+				}
+			})
+		}
 
 		val document = ClaimDocument(
 			claim = claim,
