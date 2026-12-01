@@ -1,6 +1,9 @@
 package com.britam.insureclaim.task
 
 import com.britam.insureclaim.claim.ClaimStatus
+import com.britam.insureclaim.claim.ClaimDetailResponse
+import com.britam.insureclaim.claim.ClaimService
+import com.britam.insureclaim.claim.UpdateClaimStatusRequest
 import com.britam.insureclaim.common.BusinessRuleException
 import com.britam.insureclaim.common.ConflictException
 import com.britam.insureclaim.common.ForbiddenException
@@ -17,6 +20,7 @@ class ClaimReviewTaskService(
 	private val tasks: ClaimReviewTaskRepository,
 	private val assignments: ClaimReviewTaskAssignmentRepository,
 	private val users: UserRepository,
+	private val claimService: ClaimService,
 ) {
 	companion object {
 		private val reviewStatuses = setOf(
@@ -35,6 +39,18 @@ class ClaimReviewTaskService(
 		requireManager(actor)
 		return users.findByRoleAndEnabledTrueOrderByFullNameAsc(Role.OFFICER.code)
 			.map { OfficerResponse(requireNotNull(it.id), it.fullNameOrEmail()) }
+	}
+
+	@Transactional
+	fun open(taskId: Long, claimId: Long, actor: User): ClaimDetailResponse {
+		requireQueueRole(actor)
+		val task = tasks.findForUpdate(taskId).orElseThrow { NotFoundException("Task", taskId) }
+		if (task.claim.id != claimId) throw ForbiddenException("This task belongs to a different claim")
+		val claim = claimService.findAccessible(claimId, actor)
+		if (claim.status == ClaimStatus.SUBMITTED) {
+			claimService.transition(claim, ClaimStatus.UNDER_REVIEW, UpdateClaimStatusRequest(status = ClaimStatus.UNDER_REVIEW), actor)
+		}
+		return claimService.toDetail(claim, actor)
 	}
 
 	@Transactional

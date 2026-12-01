@@ -13,6 +13,7 @@ import com.britam.insureclaim.common.BusinessRuleException
 import com.britam.insureclaim.common.BadRequestException
 import com.britam.insureclaim.common.ConflictException
 import com.britam.insureclaim.common.ForbiddenException
+import com.britam.insureclaim.common.GlobalExceptionHandler
 import com.britam.insureclaim.policy.Policy
 import com.britam.insureclaim.policy.PolicyRepository
 import com.britam.insureclaim.role.Role
@@ -31,7 +32,13 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.test.annotation.DirtiesContext
@@ -60,6 +67,50 @@ class ClaimReviewTaskTest(
 	@Autowired private val service: ClaimReviewTaskService,
 	@Autowired private val controller: ClaimReviewTaskController,
 ) {
+	@Test
+	fun `opening a task starts submitted claim review once and leaves other statuses unchanged`() {
+		val task = reviewTask()
+		val officer = user("reviewer", Role.OFFICER.code)
+		val taskId = requireNotNull(task.id)
+		val claimId = requireNotNull(task.claim.id)
+
+		assertEquals(ClaimStatus.SUBMITTED, claimService.findAccessible(claimId, officer).status)
+		val opened = service.open(taskId, claimId, officer)
+		assertEquals(ClaimStatus.UNDER_REVIEW, opened.summary.status)
+		assertEquals(1, opened.timeline.count { it.toStatus == ClaimStatus.UNDER_REVIEW })
+		val reopened = service.open(taskId, claimId, officer)
+		assertEquals(ClaimStatus.UNDER_REVIEW, reopened.summary.status)
+		assertEquals(1, reopened.timeline.count { it.toStatus == ClaimStatus.UNDER_REVIEW })
+
+		for (status in listOf(ClaimStatus.KYC_PENDING, ClaimStatus.FRAUD_CHECK, ClaimStatus.APPROVED)) {
+			task.claim.status = status
+			claims.saveAndFlush(task.claim)
+			assertEquals(status, service.open(taskId, claimId, officer).summary.status)
+		}
+		assertFailsWith<ForbiddenException> { service.open(taskId, claimId + 1, officer) }
+		assertFailsWith<ForbiddenException> { service.open(taskId, claimId, task.claim.customer) }
+	}
+
+	@Test
+	fun `opening a task endpoint starts review and returns claim details`() {
+		val task = reviewTask()
+		val officer = user("endpoint-officer", Role.OFFICER.code)
+		val principal = AuthenticatedUser(requireNotNull(officer.id), officer.email, officer.role, "Officer")
+		SecurityContextHolder.getContext().authentication =
+			UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		try {
+			val mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(GlobalExceptionHandler()).build()
+			mvc.perform(post("/api/v1/tasks/${task.id}/open")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""{"claimId":${task.claim.id}}"""))
+				.andExpect(status().isOk)
+				.andExpect(jsonPath("$.summary.id").value(requireNotNull(task.claim.id)))
+				.andExpect(jsonPath("$.summary.status").value("UNDER_REVIEW"))
+		} finally {
+			SecurityContextHolder.clearContext()
+		}
+	}
+
 	@Test
 	fun `administrators can view tasks but cannot claim or assign them`() {
 		val task = reviewTask()
@@ -119,6 +170,45 @@ class ClaimReviewTaskTest(
 				MockMultipartFile("policeReport", "report.pdf", "application/pdf", "report".toByteArray()),
 			)).andExpect(status().isCreated)
 			assertEquals(ClaimDocumentType.POLICE_REPORT, claims.findAll().single().documents.single().documentType)
+		} finally {
+			SecurityContextHolder.clearContext()
+		}
+	}
+
+	@Test
+	fun `claim document endpoint returns evidence only for accessible claims`() {
+		val task = reviewTask()
+		val owner = task.claim.customer
+		val bytes = "%PDF-test".toByteArray()
+		val document = claimService.addDocument(
+			task.claim, MockMultipartFile("file", "report.pdf", "application/pdf", bytes),
+			ClaimDocumentType.POLICE_REPORT, owner,
+		)
+		val claimId = requireNotNull(task.claim.id)
+		val documentId = requireNotNull(document.id)
+		val otherClaim = claims.save(Claim(
+			claimNumber = "OTHER-CLAIM", customer = owner, vehicle = task.claim.vehicle,
+			policy = task.claim.policy, status = ClaimStatus.SUBMITTED,
+		))
+		val mvc = MockMvcBuilders.standaloneSetup(claimController).setControllerAdvice(GlobalExceptionHandler()).build()
+		fun signIn(user: User) {
+			val principal = AuthenticatedUser(requireNotNull(user.id), user.email, user.role, "User")
+			SecurityContextHolder.getContext().authentication =
+				UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		}
+		try {
+			signIn(owner)
+			mvc.perform(get("/api/v1/claims/$claimId/documents/$documentId"))
+				.andExpect(status().isOk)
+				.andExpect(content().contentType("application/pdf"))
+				.andExpect(header().string("Content-Disposition", "inline; filename=\"report.pdf\""))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(content().bytes(bytes))
+			mvc.perform(get("/api/v1/claims/${otherClaim.id}/documents/$documentId"))
+				.andExpect(status().isForbidden)
+			signIn(user("other-document-owner", Role.CUSTOMER.code))
+			mvc.perform(get("/api/v1/claims/$claimId/documents/$documentId"))
+				.andExpect(status().isForbidden)
 		} finally {
 			SecurityContextHolder.clearContext()
 		}

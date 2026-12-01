@@ -1,6 +1,7 @@
 package com.britam.insureclaim.task
 
 import com.britam.insureclaim.common.Auditable
+import com.britam.insureclaim.claim.ClaimDetailResponse
 import com.britam.insureclaim.security.CurrentUserResolver
 import com.britam.insureclaim.user.UserAccountService
 import jakarta.validation.Valid
@@ -28,6 +29,11 @@ class ClaimReviewTaskController(
 	@GetMapping("/officers")
 	fun officers(): List<OfficerResponse> = service.officers(actor())
 
+	@PostMapping("/{taskId}/open")
+	@Auditable(action = "CLAIM_TASK_OPEN", description = "Opened a claim review task", entityType = "CLAIM_TASK")
+	fun open(@PathVariable taskId: Long, @Valid @RequestBody request: OpenClaimTaskRequest): ClaimDetailResponse =
+		service.open(taskId, request.claimId, actor())
+
 	@PostMapping("/{taskId}/claim")
 	@Auditable(action = "CLAIM_TASK_CLAIM", description = "Claimed a review task", entityType = "CLAIM_TASK")
 	fun claim(@PathVariable taskId: Long): ClaimReviewTaskResponse = service.claim(taskId, actor())
@@ -41,3 +47,4 @@ class ClaimReviewTaskController(
 }
 
 data class AssignTaskRequest(@field:Positive val officerId: Long)
+data class OpenClaimTaskRequest(@field:Positive val claimId: Long)

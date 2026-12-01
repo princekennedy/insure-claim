@@ -11,6 +11,8 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpHeaders
+import org.springframework.http.CacheControl
+import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -163,6 +165,19 @@ class ClaimController(
 		}
 		val saved = claimService.addDocument(claim, file, documentType, actor)
 		return ResponseEntity.status(HttpStatus.CREATED).body(saved.toResponse())
+	}
+
+	@Operation(summary = "View an uploaded document")
+	@GetMapping("/{claimId}/documents/{documentId}")
+	fun document(@PathVariable claimId: Long, @PathVariable documentId: Long): ResponseEntity<ByteArray> {
+		val actor = accountService.requireCustomer(currentUser.requireId())
+		val payload = claimService.getDocument(claimId, documentId, actor)
+		return ResponseEntity.ok()
+			.contentType(MediaType.parseMediaType(payload.contentType))
+			.cacheControl(CacheControl.noStore())
+			.header("X-Content-Type-Options", "nosniff")
+			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(payload.fileName).build().toString())
+			.body(payload.bytes)
 	}
 
 	@Operation(summary = "Remove an uploaded document")

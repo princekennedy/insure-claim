@@ -405,6 +405,17 @@ class ClaimService(
 
 	// ----------------------------------------------------------- evidence ----
 
+	@Transactional(readOnly = true)
+	fun getDocument(claimId: Long, documentId: Long, actor: User): ClaimDocumentPayload {
+		val claim = findAccessible(claimId, actor)
+		val document = claimDocumentRepository.findById(documentId)
+			.orElseThrow { NotFoundException("Document", documentId) }
+		if (document.claim.id != claim.id) {
+			throw ForbiddenException("This document belongs to a different claim")
+		}
+		return ClaimDocumentPayload(document.fileName, document.contentType, storageService.load(document.storagePath))
+	}
+
 	fun addDocument(
 		claim: Claim,
 		file: MultipartFile,
@@ -677,6 +688,8 @@ class ClaimService(
 		const val STORAGE_NAMESPACE = "claims"
 	}
 }
+data class ClaimDocumentPayload(val fileName: String, val contentType: String, val bytes: ByteArray)
+
 /** Public projection of an uploaded document, shared with the claim controller. */
 
 fun ClaimDocument.toResponse(): ClaimDocumentResponse = ClaimDocumentResponse(
