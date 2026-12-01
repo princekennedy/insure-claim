@@ -54,6 +54,44 @@ class KycSubmissionReviewTest(
 	@Autowired private val context: WebApplicationContext,
 ) {
 	@Test
+	fun `national id numbers are not screened against a format`() {
+		val verification = KycVerification(documentType = KycDocumentType.NIC)
+		for (number in listOf("AB123", "123AB", "ABCDEFGH", "123456789012", "AB-123", "AB 123")) {
+			verification.documentNumber = number
+			assertFalse(verification.hasInvalidKnownNumberFormat(), number)
+		}
+	}
+
+	@Test
+	fun `legacy pending format flags are rescreened without changing staff decisions`() {
+		val customer = customer().apply { nic = "AB123" }
+		val (service, _) = serviceFor(customer)
+		val oldWarning = "The national identity card number is not a valid format"
+		val verification = verifications.save(KycVerification(
+			user = customer, documentType = KycDocumentType.NIC, documentNumber = "AB-123",
+			fullNameOnDoc = "Customer", dateOfBirth = LocalDate.now().minusYears(30),
+			status = KycStatus.PENDING, failureReason = oldWarning,
+		))
+		val id = requireNotNull(verification.id)
+		val userId = requireNotNull(customer.id)
+
+		assertNull(service.latest(userId)?.failureReason)
+		assertNull(service.history(userId).single().failureReason)
+		assertNull(service.getOwn(userId, id).failureReason)
+		assertNull(service.queue(null, 0, 20).content.single().failureReason)
+		assertNull(service.getOwn(userId, id).confidenceScore)
+		assertEquals(oldWarning, verification.failureReason)
+
+		verification.dateOfBirth = LocalDate.now().minusYears(10)
+		assertEquals("The policyholder must be at least 18 years old", service.getOwn(userId, id).failureReason)
+		verification.dateOfBirth = LocalDate.now().minusYears(30)
+		verification.fullNameOnDoc = "Different Name"
+		assertEquals("Document name 'Different Name' does not match the account holder", service.getOwn(userId, id).failureReason)
+		verification.status = KycStatus.REJECTED
+		assertEquals(oldWarning, service.getOwn(userId, id).failureReason)
+	}
+
+	@Test
 	fun `screening flags remain pending until staff reject`() {
 		val customer = customer()
 		val (service, image) = serviceFor(customer)
@@ -64,6 +102,7 @@ class KycSubmissionReviewTest(
 		)
 
 		assertEquals(KycStatus.PENDING, submitted.status)
+		assertEquals("The policyholder must be at least 18 years old", submitted.failureReason)
 		assertNotNull(submitted.failureReason)
 		assertFalse(submitted.resubmissionAllowed)
 		assertNull(submitted.verifiedAt)
@@ -96,11 +135,14 @@ class KycSubmissionReviewTest(
 		val (service, image) = serviceFor(customer)
 		val submitted = service.submit(
 			requireNotNull(customer.id),
-			KycSubmissionRequest(KycDocumentType.NIC, "123456789V", "Customer", LocalDate.now().minusYears(30)),
+			KycSubmissionRequest(KycDocumentType.NIC, "id-123", "Customer", LocalDate.now().minusYears(30)),
 			image, null, null,
 		)
 
 		assertEquals(KycStatus.PENDING, submitted.status)
+		assertNull(submitted.failureReason)
+		assertEquals("ID-123", verifications.findById(submitted.id).orElseThrow().documentNumber)
+		assertNull(submitted.confidenceScore)
 		assertFalse(submitted.stillValid)
 		assertNull(submitted.expiresAt)
 		assertEquals(submitted.id, service.queue(null, 0, 20).content.single().id)

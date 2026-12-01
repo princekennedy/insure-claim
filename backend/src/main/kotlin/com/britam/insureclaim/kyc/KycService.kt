@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 @Service
 @Transactional
@@ -110,18 +111,18 @@ class KycService(
 		val saved = kycRepository.save(verification)
 
 		log.info("KYC {} submitted for user {} and awaiting review", saved.id, userId)
-		return saved.toResponse()
+		return screenedResponse(saved)
 	}
 
 	@Transactional(readOnly = true)
 	fun history(userId: Long): List<KycVerificationResponse> =
 		kycRepository.findByUserIdOrderBySubmittedAtDesc(userId)
-			.map(KycVerification::toResponse)
+			.map(::screenedResponse)
 
 	@Transactional(readOnly = true)
 	fun latest(userId: Long): KycVerificationResponse? =
 		kycRepository.findFirstByUserIdOrderBySubmittedAtDesc(userId)
-			.map(KycVerification::toResponse)
+			.map(::screenedResponse)
 			.orElse(null)
 
 	@Transactional(readOnly = true)
@@ -131,7 +132,7 @@ class KycService(
 		if (verification.user.id != userId) {
 			throw ForbiddenException("This verification belongs to another customer")
 		}
-		return verification.toResponse()
+		return screenedResponse(verification)
 	}
 
 	fun decide(
@@ -186,7 +187,7 @@ class KycService(
 		val pageable = PageRequest.of(page.coerceAtLeast(0), size.coerceIn(1, 100))
 		val effectiveStatus = status ?: KycStatus.PENDING
 		return PageResponse.map(kycRepository.findByStatusOrderBySubmittedAtAsc(effectiveStatus, pageable)) {
-			it.toResponse()
+			screenedResponse(it)
 		}
 	}
 
@@ -223,8 +224,28 @@ class KycService(
 
 	private data class Screening(
 		val reason: String?,
-		val confidence: BigDecimal,
+		val confidence: BigDecimal?,
 	)
+
+	private fun screenedResponse(verification: KycVerification): KycVerificationResponse {
+		val response = verification.toResponse()
+		if (!verification.status.isBlocking || verification.documentType != KycDocumentType.NIC) return response
+		val pendingResponse = response.copy(confidenceScore = null)
+		// Re-screen pending records flagged by the old NIC format rule.
+		if (verification.failureReason != "The national identity card number is not a valid format") {
+			return pendingResponse
+		}
+
+		val screening = applyAutomatedScreening(
+			user = verification.user,
+			documentType = verification.documentType,
+			documentNumber = verification.documentNumber,
+			fullName = verification.fullNameOnDoc,
+			dateOfBirth = verification.dateOfBirth,
+			screenedOn = verification.submittedAt.atZone(ZoneOffset.UTC).toLocalDate(),
+		)
+		return pendingResponse.copy(failureReason = screening.reason)
+	}
 
 	private fun applyAutomatedScreening(
 		user: User,
@@ -232,6 +253,7 @@ class KycService(
 		documentNumber: String,
 		fullName: String,
 		dateOfBirth: LocalDate?,
+		screenedOn: LocalDate = LocalDate.now(),
 	): Screening {
 		val candidate = KycVerification()
 		candidate.user = user
@@ -240,7 +262,7 @@ class KycService(
 		candidate.fullNameOnDoc = fullName
 		candidate.dateOfBirth = dateOfBirth
 
-		if (!candidate.structurallyValidNumber()) {
+		if (candidate.hasInvalidKnownNumberFormat()) {
 			return Screening(
 				reason = "The ${documentType.displayLabel.lowercase()} number is not a valid format",
 				confidence = BigDecimal.ZERO,
@@ -248,26 +270,26 @@ class KycService(
 		}
 
 		if (dateOfBirth != null &&
-			dateOfBirth.plusYears(minimumClaimantAge.toLong()).isAfter(LocalDate.now())
+			dateOfBirth.plusYears(minimumClaimantAge.toLong()).isAfter(screenedOn)
 		) {
 			return Screening(
 				reason = "The policyholder must be at least $minimumClaimantAge years old",
-				confidence = BigDecimal.ZERO,
+				confidence = if (documentType == KycDocumentType.NIC) null else BigDecimal.ZERO,
 			)
 		}
 
 		if (fullName.isBlank() || user.nic.isNullOrBlank()) {
-			return Screening(null, STRUCTURAL_PASS_CONFIDENCE)
+			return Screening(null, if (documentType == KycDocumentType.NIC) null else STRUCTURAL_PASS_CONFIDENCE)
 		}
 
 		if (!candidate.nameMatchesAccount(user.fullName)) {
 			return Screening(
 				reason = "Document name '$fullName' does not match the account holder",
-				confidence = NAME_MISMATCH_CONFIDENCE,
+				confidence = if (documentType == KycDocumentType.NIC) null else NAME_MISMATCH_CONFIDENCE,
 			)
 		}
 
-		return Screening(null, STRUCTURAL_PASS_CONFIDENCE)
+		return Screening(null, if (documentType == KycDocumentType.NIC) null else STRUCTURAL_PASS_CONFIDENCE)
 	}
 
 	private fun releaseClaimsAwaitingKyc(customer: User) {

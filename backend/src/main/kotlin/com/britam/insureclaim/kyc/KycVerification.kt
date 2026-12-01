@@ -100,7 +100,7 @@ class KycVerification(
 	@Column(name = "failure_reason", length = 255)
 	var failureReason: String? = null,
 
-	/** 0-1 confidence returned by the document verification provider. */
+	/** 0-1 verification confidence, when available. */
 	@Column(name = "confidence_score", precision = 5, scale = 4)
 	var confidenceScore: BigDecimal? = null,
 
@@ -133,10 +133,10 @@ class KycVerification(
 	fun nameMatchesAccount(accountName: String): Boolean =
 		normalise(fullNameOnDoc) == normalise(accountName)
 
-	fun structurallyValidNumber(): Boolean = when (documentType) {
-		KycDocumentType.NIC -> documentNumber.matches(Regex("^(\\d{9}[VXvx]|\\d{12})$"))
-		KycDocumentType.PASSPORT -> documentNumber.matches(Regex("^[A-Z]{1,2}\\d{6,9}$"))
-		KycDocumentType.DRIVING_LICENSE -> documentNumber.matches(Regex("^[A-Z]{1,2}\\d{6,12}$"))
+	fun hasInvalidKnownNumberFormat(): Boolean = when (documentType) {
+		KycDocumentType.NIC -> false
+		KycDocumentType.PASSPORT -> !documentNumber.matches(Regex("^[A-Z]{1,2}\\d{6,9}$"))
+		KycDocumentType.DRIVING_LICENSE -> !documentNumber.matches(Regex("^[A-Z]{1,2}\\d{6,12}$"))
 	}
 
 	/** A verified KYC record stops counting once the document expires. */
