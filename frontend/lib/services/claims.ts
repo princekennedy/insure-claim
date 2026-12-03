@@ -1,4 +1,4 @@
-import { request, API_BASE_URL } from './api';
+import { request, requestBlob, API_BASE_URL } from './api';
 import { authenticatedRequest } from './auth';
 import type {
   FileClaimRequest,
@@ -116,6 +116,10 @@ export async function deleteDocument(claimId: number, documentId: number): Promi
   await request(`/claims/${claimId}/documents/${documentId}`, {
     method: 'DELETE',
   });
+}
+
+export async function getClaimDocument(claimId: number, documentId: number): Promise<Blob> {
+  return requestBlob(`/claims/${claimId}/documents/${documentId}`);
 }
 
 export async function createTrackingLink(

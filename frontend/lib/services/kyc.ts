@@ -109,6 +109,10 @@ export async function getAdminKycVerifications(
   return request<PageResponse<KycVerificationResponse>>(`/admin/kyc/verifications?${out.toString()}`);
 }
 
+export async function getPendingKycQueueSnapshot(): Promise<KycVerificationResponse[]> {
+  return request<KycVerificationResponse[]>('/admin/kyc/verifications/pending-snapshot');
+}
+
 export async function approveKyc(verificationId: number): Promise<KycVerificationResponse> {
   return request<KycVerificationResponse>(`/admin/kyc/verifications/${verificationId}/approve`, {
     method: 'POST',

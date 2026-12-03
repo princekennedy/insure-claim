@@ -21,6 +21,10 @@ const claims = compile('claims', {
   './api': api,
   './auth': { authenticatedRequest: (fn) => fn() },
 });
+const tasks = compile('tasks', {
+  './api': api,
+  './auth': { authenticatedRequest: (fn) => fn() },
+});
 
 test('submits the claim and required report as authenticated multipart data', async (t) => {
   const previousWindow = globalThis.window;
@@ -54,4 +58,41 @@ test('preserves the JSON content type for regular requests', async (t) => {
     return Response.json({});
   });
   await api.request('/claims', { method: 'POST', body: '{}' });
+});
+
+test('retrieves claim documents as authenticated blobs and surfaces access errors', async (t) => {
+  const previousWindow = globalThis.window;
+  const previousStorage = globalThis.localStorage;
+  globalThis.window = {};
+  globalThis.localStorage = { getItem: () => 'test-token' };
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  });
+
+  let allowed = true;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.match(url, /\/api\/v1\/claims\/42\/documents\/7$/);
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    return allowed
+      ? new Response('PDF bytes', { headers: { 'Content-Type': 'application/pdf' } })
+      : Response.json({ message: 'Access denied' }, { status: 403 });
+  });
+  const blob = await claims.getClaimDocument(42, 7);
+  assert.equal(blob.type, 'application/pdf');
+  assert.equal(await blob.text(), 'PDF bytes');
+  allowed = false;
+  await assert.rejects(claims.getClaimDocument(42, 7), /Access denied/);
+});
+
+test('opens the matching claim task and returns the updated claim', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.match(url, /\/api\/v1\/tasks\/7\/open$/);
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), { claimId: 42 });
+    return Response.json({ summary: { id: 42, status: 'UNDER_REVIEW' } });
+  });
+  assert.deepEqual(await tasks.openClaimTask(7, 42), { summary: { id: 42, status: 'UNDER_REVIEW' } });
 });

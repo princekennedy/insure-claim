@@ -1,31 +1,27 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Dialog, PageLoader } from '@/lib/components/ui';
-import { approveKyc, getAdminKycVerifications, getKycImageUrl, getKycReviewDocumentNumber, rejectKyc } from '@/lib/services/kyc';
+import { useEffect, useState } from 'react';
+import { Button, Dialog } from '@/lib/components/ui';
+import { approveKyc, getKycImageUrl, getKycReviewDocumentNumber, rejectKyc } from '@/lib/services/kyc';
 import { formatDateTime } from '@/lib/types/claim';
 import type { KycImageSide, KycVerificationResponse } from '@/lib/types/kyc';
-import type { PageResponse } from '@/lib/types/page';
-import type { QueueStatus } from './tasks-overview';
 import styles from './tasks.module.css';
-
-const PAGE_SIZE = 10;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unable to complete the request.';
 }
 
-export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: QueueStatus) => void }) {
-  const [page, setPage] = useState(0);
-  const [result, setResult] = useState<PageResponse<KycVerificationResponse> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+export function KycReviewDialog({ task, onClose, onUpdated }: {
+  task: KycVerificationResponse | null;
+  onClose: () => void;
+  onUpdated: (message: string) => void;
+}) {
   const [actionError, setActionError] = useState('');
-  const [selected, setSelected] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [resubmitAllowed, setResubmitAllowed] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [side, setSide] = useState<KycImageSide | null>(null);
+  const [side, setSide] = useState<KycImageSide | null>(() =>
+    task?.hasFrontImage ? 'FRONT' : task?.hasBackImage ? 'BACK' : task?.hasSelfie ? 'SELFIE' : null);
   const [preview, setPreview] = useState<{
     id: number;
     side: KycImageSide;
@@ -37,65 +33,7 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [documentNumber, setDocumentNumber] = useState<{ id: number; attempt: number; value?: string; error?: string } | null>(null);
   const [numberAttempt, setNumberAttempt] = useState(0);
-  const [announcement, setAnnouncement] = useState('');
-
-  const load = useCallback(async () => {
-    onStatusChange('loading');
-    setLoading(true);
-    setError('');
-    try {
-      const data = await getAdminKycVerifications(page, PAGE_SIZE);
-      if (page > 0 && data.content.length === 0) {
-        setPage(page - 1);
-      } else {
-        setResult(data);
-        onStatusChange(data.totalElements ? 'has-tasks' : 'empty');
-      }
-    } catch (err) {
-      setError(errorMessage(err));
-      onStatusChange('error');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, onStatusChange]);
-
-  useEffect(() => {
-    let active = true;
-    getAdminKycVerifications(page, PAGE_SIZE)
-      .then((data) => {
-        if (!active) return;
-        if (page > 0 && data.content.length === 0) setPage(page - 1);
-        else {
-          setResult(data);
-          onStatusChange(data.totalElements ? 'has-tasks' : 'empty');
-        }
-        setError('');
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setError(errorMessage(err));
-          onStatusChange('error');
-        }
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [page, onStatusChange]);
-
-  useEffect(() => {
-    const refresh = () => {
-      if (busy) return;
-      setSelected(null);
-      setSide(null);
-      setDocumentNumber(null);
-      if (page === 0) void load();
-      else {
-        setLoading(true);
-        setPage(0);
-      }
-    };
-    window.addEventListener('kyc-review-requested', refresh);
-    return () => window.removeEventListener('kyc-review-requested', refresh);
-  }, [busy, load, page]);
+  const selected = task?.id ?? null;
 
   useEffect(() => {
     if (selected === null || side === null) return;
@@ -129,21 +67,11 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
     return () => { active = false; };
   }, [selected, numberAttempt]);
 
-  function selectTask(task: KycVerificationResponse) {
-    setSelected(task.id);
-    setDocumentNumber(null);
-    setSide(task.hasFrontImage ? 'FRONT' : task.hasBackImage ? 'BACK' : task.hasSelfie ? 'SELFIE' : null);
-    setReason('');
-    setResubmitAllowed(true);
-    setActionError('');
-    setPreview(null);
-  }
-
   function closeDialog() {
     if (busy) return;
-    setSelected(null);
     setSide(null);
     setDocumentNumber(null);
+    onClose();
   }
 
   function selectSide(nextSide: KycImageSide) {
@@ -165,12 +93,10 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
       } else {
         await rejectKyc(id, { reason: reason.trim(), resubmitAllowed });
       }
-      setSelected(null);
       setSide(null);
       setDocumentNumber(null);
-      setAnnouncement(`KYC #${id} ${approved ? 'approved' : 'rejected'}.`);
       window.dispatchEvent(new Event('kyc-review-updated'));
-      await load();
+      onUpdated(`KYC #${id} ${approved ? 'approved' : 'rejected'}.`);
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -178,55 +104,11 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
     }
   }
 
-  const openTask = result?.content.find((task) => task.id === selected);
+  const openTask = task;
   const currentPreview = preview?.id === selected && preview.side === side && preview.attempt === previewAttempt ? preview : null;
   const currentNumber = documentNumber?.id === selected && documentNumber.attempt === numberAttempt ? documentNumber : null;
 
   return (
-    <section className={`${styles.page} ${styles.queue} ${styles.kycQueue}`} id="kyc-review" aria-labelledby="kyc-review-heading" aria-busy={loading}>
-      <div className={styles.queueHeader}>
-        <div className={styles.queueIdentity}>
-          <span className={styles.queueIcon} aria-hidden="true">ID</span>
-          <div>
-            <span className={styles.queueKicker}>Identity verification</span>
-            <h2 id="kyc-review-heading">KYC review queue</h2>
-            <p className={styles.kycQueueStatus}>{loading ? 'Loading queue' : error ? 'Queue unavailable' : result ? `${result.totalElements} ${result.totalElements === 1 ? 'review' : 'reviews'}` : 'Queue unavailable'}</p>
-          </div>
-        </div>
-        <Button type="button" variant="secondary" size="sm" loading={loading} disabled={busy} onClick={() => void load()}>Refresh</Button>
-      </div>
-      <p className={styles.srOnly} role="status">{announcement}</p>
-      {error && <Alert type="error">Unable to load KYC tasks: {error}</Alert>}
-      {loading && !result ? <PageLoader message="Loading KYC tasks..." /> : result && (
-        <>
-          <ul className={styles.list}>
-            {result.content.map((task) => (
-              <li className={styles.item} key={task.id}>
-                <button
-                  type="button"
-                  className={styles.taskSummary}
-                  aria-haspopup="dialog"
-                  disabled={busy || loading}
-                  onClick={() => selectTask(task)}
-                >
-                  <span className={styles.taskType}>KYC review</span>
-                  <span className={styles.taskPerson}>
-                    <strong>{task.customerName}</strong>
-                    <span className={styles.taskMeta}>KYC #{task.id} · Submitted {formatDateTime(task.updatedAt)}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {result.totalPages > 1 && (
-            <div className={styles.pagination}>
-              <Button type="button" variant="secondary" size="sm" disabled={page === 0 || busy || loading} onClick={() => { setSelected(null); setSide(null); setDocumentNumber(null); setLoading(true); setPage(page - 1); }}>Previous</Button>
-              <span>Page {page + 1} of {result.totalPages}</span>
-              <Button type="button" variant="secondary" size="sm" disabled={result.last || busy || loading} onClick={() => { setSelected(null); setSide(null); setDocumentNumber(null); setLoading(true); setPage(page + 1); }}>Next</Button>
-            </div>
-          )}
-        </>
-      )}
       <Dialog
         isOpen={!!openTask}
         onClose={closeDialog}
@@ -308,6 +190,5 @@ export function KycReviewQueue({ onStatusChange }: { onStatusChange: (status: Qu
           </div>
         )}
       </Dialog>
-    </section>
   );
 }

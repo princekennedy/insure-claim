@@ -75,11 +75,11 @@ function canAttemptRefresh(endpoint: string): boolean {
   );
 }
 
-async function request<T>(
+async function fetchResponse(
   endpoint: string,
   options: RequestInit = {},
   retriedAfterRefresh = false,
-): Promise<T> {
+): Promise<Response> {
   const url = `${API_BASE_URL}/api/v1${endpoint}`;
 
   const response = await fetch(url, {
@@ -95,12 +95,22 @@ async function request<T>(
       await refreshAccessToken();
     } catch {
       // Session is genuinely dead (tokens cleared) — surface the original 401.
-      return handleResponse<T>(response);
+      return response;
     }
-    return request<T>(endpoint, options, true);
+    return fetchResponse(endpoint, options, true);
   }
 
-  return handleResponse<T>(response);
+  return response;
+}
+
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  return handleResponse<T>(await fetchResponse(endpoint, options));
+}
+
+async function requestBlob(endpoint: string): Promise<Blob> {
+  const response = await fetchResponse(endpoint);
+  if (!response.ok) await handleResponse(response);
+  return response.blob();
 }
 
 // Token management - using cookies for server-side middleware access
@@ -179,5 +189,5 @@ export async function refreshAccessToken(): Promise<string> {
   return refreshInFlight;
 }
 
-export { ApiError, request, handleResponse };
+export { ApiError, request, requestBlob, handleResponse };
 export { API_BASE_URL, FRONTEND_BASE_URL, STORAGE_BASE_URL };

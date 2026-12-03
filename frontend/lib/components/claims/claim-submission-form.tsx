@@ -314,7 +314,7 @@ export function ClaimSubmissionForm({
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/heic"
                 multiple
-                hint="Optional: JPEG, PNG, WebP or HEIC, up to 10 MB per image. The insurer will physically inspect the vehicle."
+                hint="Optional: JPEG, PNG, WebP or HEIC, up to 10 MB per image. An officer can upload photos after an in-person inspection instead."
                 disabled={submitting}
                 onChange={(event) => setVehicleImages(Array.from(event.target.files ?? []))}
               />

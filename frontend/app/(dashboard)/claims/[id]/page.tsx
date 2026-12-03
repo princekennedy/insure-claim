@@ -16,13 +16,16 @@ import {
   Select,
   Input,
   Alert,
+  Dialog,
 } from '@/lib/components/ui';
 import {
   getClaim,
   updateClaimStatus,
   uploadDocument,
   deleteDocument,
+  getClaimDocument,
 } from '@/lib/services/claims';
+import { openClaimTask } from '@/lib/services/tasks';
 import {
   formatCurrency,
   formatDateTime,
@@ -34,7 +37,10 @@ import type {
   ClaimStatus,
   ClaimDocumentType,
   UpdateClaimStatusRequest,
+  ClaimDocumentResponse,
 } from '@/lib/types/claim';
+import { visibleClaimProgress, visibleClaimTimeline, visibleNextStages } from './claim-presentation';
+import { GarageAssignment } from './garage-assignment';
 import styles from './claim-detail.module.css';
 
 const FINAL_STATES: ClaimStatus[] = ['REJECTED', 'CLOSED', 'WITHDRAWN'];
@@ -55,25 +61,108 @@ export default function ClaimDetailPage() {
   const [documentLoading, setDocumentLoading] = useState(false);
   const [documentType, setDocumentType] = useState<ClaimDocumentType>('DAMAGE_PHOTO');
   const [targetStatus, setTargetStatus] = useState('');
-  const [statusNote, setStatusNote] = useState('');
-  const [approvedAmount, setApprovedAmount] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [previewDocument, setPreviewDocument] = useState<ClaimDocumentResponse | null>(null);
+  const [preview, setPreview] = useState<{ url?: string; error?: string } | null>(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [reviewTaskId, setReviewTaskId] = useState<number | null>(null);
+  const [reviewError, setReviewError] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function fetchClaim() {
       try {
         const data = await getClaim(claimId);
+        if (!active) return;
         setClaim(data);
+        const taskParam = new URLSearchParams(window.location.search).get('reviewTask');
+        if (taskParam && /^[1-9]\d*$/.test(taskParam) && Number.isSafeInteger(Number(taskParam))) {
+          const taskId = Number(taskParam);
+          setReviewTaskId(taskId);
+          setReviewLoading(true);
+          try {
+            const updated = await openClaimTask(taskId, claimId);
+            if (active) {
+              setClaim(updated);
+              setReviewTaskId(null);
+              const url = new URL(window.location.href);
+              url.searchParams.delete('reviewTask');
+              window.history.replaceState(window.history.state, '', url);
+            }
+          } catch (err) {
+            if (active) setReviewError(err instanceof Error ? err.message : 'Failed to start review');
+          } finally {
+            if (active) setReviewLoading(false);
+          }
+        } else if (taskParam !== null) {
+          setReviewError('Invalid review task reference.');
+        }
       } catch (err) {
-        console.error('Failed to load claim:', err);
-        setError('Failed to load claim details');
+        if (active) {
+          console.error('Failed to load claim:', err);
+          setError('Failed to load claim details');
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     fetchClaim();
+    return () => { active = false; };
   }, [claimId]);
+
+  const retryReview = async () => {
+    if (reviewTaskId === null) return;
+    setReviewLoading(true);
+    setReviewError('');
+    try {
+      setClaim(await openClaimTask(reviewTaskId, claimId));
+      setReviewTaskId(null);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('reviewTask');
+      window.history.replaceState(window.history.state, '', url);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : 'Failed to start review');
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!previewDocument) return;
+    let active = true;
+    let url: string | null = null;
+    getClaimDocument(claimId, previewDocument.id)
+      .then((blob) => {
+        url = URL.createObjectURL(blob);
+        if (active) setPreview({ url });
+        else URL.revokeObjectURL(url);
+      })
+      .catch((err: unknown) => {
+        if (active) setPreview({ error: err instanceof Error ? err.message : 'Failed to load document' });
+      });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [claimId, previewDocument, previewAttempt]);
+
+  const handleDownloadDocument = async (doc: ClaimDocumentResponse) => {
+    setError('');
+    try {
+      const blob = await getClaimDocument(claimId, doc.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = doc.fileName;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to download document');
+    }
+  };
 
   const handleStatusUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,15 +174,13 @@ export default function ClaimDetailPage() {
       const updateData: UpdateClaimStatusRequest = {
         status: targetStatus as ClaimStatus,
       };
-      if (statusNote) updateData.note = statusNote;
-      if (approvedAmount) updateData.approvedAmount = Number(approvedAmount);
+      if (targetStatus === 'REJECTED') updateData.rejectionReason = rejectionReason.trim();
 
       const updated = await updateClaimStatus(claimId, updateData);
       setClaim(updated);
       setSuccess('Status updated successfully');
       setTargetStatus('');
-      setStatusNote('');
-      setApprovedAmount('');
+      setRejectionReason('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update status');
     } finally {
@@ -148,11 +235,20 @@ export default function ClaimDetailPage() {
   }
 
   const { summary, timeline, documents, nextStages, repair, fraudAlerts, canSubmitFeedback } = claim;
+  const stages = visibleNextStages(nextStages);
+  const progress = visibleClaimProgress(summary.status, summary.statusLabel, summary.progressPercent);
+  const visibleTimeline = visibleClaimTimeline(timeline);
 
   return (
     <div className={styles.page}>
       {error && <Alert type="error" onDismiss={() => setError('')}>{error}</Alert>}
       {success && <Alert type="success" onDismiss={() => setSuccess('')}>{success}</Alert>}
+      {reviewError && (
+        <Alert type="error">
+          Unable to start review: {reviewError}{' '}
+          {reviewTaskId !== null && <Button type="button" variant="secondary" size="sm" loading={reviewLoading} onClick={() => void retryReview()}>Retry</Button>}
+        </Alert>
+      )}
 
       <PageHeader
         title={summary.claimNumber}
@@ -161,6 +257,14 @@ export default function ClaimDetailPage() {
 
       <div className={styles.grid}>
         <div className={styles.mainColumn}>
+          {summary.status === 'APPROVED' && !repair && (
+            <GarageAssignment
+              claimId={claimId}
+              hasPhoto={documents.some((doc) => doc.documentType === 'DAMAGE_PHOTO' && doc.contentType.toLowerCase().startsWith('image/'))}
+              onAssigned={async () => { setClaim(await getClaim(claimId)); }}
+            />
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Claim Details</CardTitle>
@@ -169,7 +273,7 @@ export default function ClaimDetailPage() {
               <div className={styles.detailGrid}>
                 <DetailRow label="Status">
                   <Badge variant={statusVariant(summary.status)}>
-                    {summary.statusLabel}
+                    {progress.label}
                   </Badge>
                 </DetailRow>
                 <DetailRow label="Incident Type">
@@ -212,20 +316,6 @@ export default function ClaimDetailPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Financial Summary</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className={styles.financialGrid}>
-                <FinancialItem label="Estimated Amount" value={summary.estimatedAmount} />
-                <FinancialItem label="Approved Amount" value={summary.approvedAmount} />
-                <FinancialItem label="Excess" value={summary.excessAmount} />
-                <FinancialItem label="Net Settlement" value={summary.netSettlement} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
               <CardTitle>Documents</CardTitle>
             </CardHeader>
             <CardContent>
@@ -244,16 +334,23 @@ export default function ClaimDetailPage() {
                         </span>
                       </div>
                       <div className={styles.documentActions}>
-                        {doc.downloadUrl && (
-                          <a
-                            href={doc.downloadUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className={styles.downloadButton}
+                        {doc.contentType.toLowerCase() === 'application/pdf' && (
+                          <button
+                            type="button"
+                            aria-label={`View ${doc.fileName}`}
+                            title={`View ${doc.fileName}`}
+                            className={styles.viewButton}
+                            onClick={() => { setPreview(null); setPreviewDocument(doc); }}
                           >
-                            Download
-                          </a>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          </button>
                         )}
+                        <button type="button" className={styles.downloadButton} onClick={() => void handleDownloadDocument(doc)}>
+                          Download
+                        </button>
                         <button
                           onClick={() => handleDeleteDocument(doc.id)}
                           className={styles.deleteButton}
@@ -261,6 +358,26 @@ export default function ClaimDetailPage() {
                           Delete
                         </button>
                       </div>
+                      <Dialog
+                        isOpen={previewDocument !== null}
+                        onClose={() => { setPreviewDocument(null); setPreview(null); }}
+                        title={previewDocument ? `View ${previewDocument.fileName}` : 'View document'}
+                        size="lg"
+                      >
+                        {!preview && <p role="status">Loading document...</p>}
+                        {preview?.error && (
+                          <div role="alert">
+                            <p>Unable to display document: {preview.error}</p>
+                            <Button type="button" variant="secondary" size="sm" onClick={() => { setPreview(null); setPreviewAttempt((attempt) => attempt + 1); }}>Retry</Button>
+                          </div>
+                        )}
+                        {preview?.url && (
+                          <>
+                            <iframe className={styles.documentPreview} src={preview.url} title={previewDocument?.fileName ?? 'Document preview'} />
+                            <a href={preview.url} target="_blank" rel="noopener noreferrer">Open document in a new tab</a>
+                          </>
+                        )}
+                      </Dialog>
                     </div>
                   ))
                 ) : (
@@ -309,7 +426,7 @@ export default function ClaimDetailPage() {
             <CardContent>
               <div className={styles.progressCard}>
                 <ProgressBar
-                  value={summary.progressPercent}
+                  value={progress.percent}
                   size="lg"
                   showPercentage
                   label="Overall Progress"
@@ -318,7 +435,7 @@ export default function ClaimDetailPage() {
             </CardContent>
           </Card>
 
-          {nextStages.length > 0 && !FINAL_STATES.includes(summary.status) && (
+          {stages.length > 0 && !FINAL_STATES.includes(summary.status) && (
             <Card>
               <CardHeader>
                 <CardTitle>Update Status</CardTitle>
@@ -327,7 +444,7 @@ export default function ClaimDetailPage() {
                 <form onSubmit={handleStatusUpdate} className={styles.statusForm}>
                   <Select
                     label="Next Stage"
-                    options={nextStages.map((stage) => ({
+                    options={stages.map((stage) => ({
                       value: stage.status,
                       label: stage.label,
                     }))}
@@ -335,23 +452,16 @@ export default function ClaimDetailPage() {
                     onChange={(e) => setTargetStatus(e.target.value)}
                     placeholder="Select next stage"
                   />
-                  <Input
-                    label="Approved Amount (optional)"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={approvedAmount}
-                    onChange={(e) => setApprovedAmount(e.target.value)}
-                    placeholder="0.00"
-                  />
-                  <Input
-                    label="Note (optional)"
-                    type="text"
-                    value={statusNote}
-                    onChange={(e) => setStatusNote(e.target.value)}
-                    placeholder="Add a note"
-                  />
-                  <Button type="submit" fullWidth loading={statusLoading} disabled={!targetStatus}>
+                  {targetStatus === 'REJECTED' && (
+                    <Input
+                      label="Rejection reason"
+                      type="text"
+                      value={rejectionReason}
+                      onChange={(e) => setRejectionReason(e.target.value)}
+                      required
+                    />
+                  )}
+                  <Button type="submit" fullWidth loading={statusLoading} disabled={!targetStatus || (targetStatus === 'REJECTED' && !rejectionReason.trim())}>
                     Update Status
                   </Button>
                 </form>
@@ -365,8 +475,8 @@ export default function ClaimDetailPage() {
             </CardHeader>
             <CardContent>
               <div className={styles.timeline}>
-                {timeline.length > 0 ? (
-                  timeline.map((entry, index) => (
+                {visibleTimeline.length > 0 ? (
+                  visibleTimeline.map((entry, index) => (
                     <div
                       key={index}
                       className={`${styles.timelineItem} ${entry.isCurrent ? styles.current : ''}`}
@@ -479,23 +589,6 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
     <div className={styles.detailRow}>
       <span className={styles.detailLabel}>{label}</span>
       <span className={styles.detailValue}>{children}</span>
-    </div>
-  );
-}
-
-function FinancialItem({
-  label,
-  value,
-}: {
-  label: string;
-  value: number | null | undefined;
-}) {
-  return (
-    <div className={styles.financialItem}>
-      <span className={styles.financialLabel}>{label}</span>
-      <span className={styles.financialValue}>
-        {value !== null && value !== undefined ? formatCurrency(value) : '-'}
-      </span>
     </div>
   );
 }
