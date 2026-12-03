@@ -90,6 +90,11 @@ class KycReviewController(
 		@RequestParam(defaultValue = "20") size: Int = 20,
 	): PageResponse<KycVerificationResponse> = kycService.queue(status, page, size)
 
+	@Operation(summary = "Complete pending review queue as of one database query")
+	@GetMapping("/verifications/pending-snapshot")
+	fun pendingQueueSnapshot(): ResponseEntity<List<KycVerificationResponse>> =
+		ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(kycService.pendingQueueSnapshot())
+
 	@Operation(summary = "Verification history for one customer")
 	@GetMapping("/customers/{customerId}/verifications")
 	fun customerHistory(@PathVariable customerId: Long): List<KycVerificationResponse> {

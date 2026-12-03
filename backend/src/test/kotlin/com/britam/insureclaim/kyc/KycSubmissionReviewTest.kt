@@ -18,6 +18,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertFailsWith
+import jakarta.persistence.EntityManagerFactory
+import org.hibernate.SessionFactory
 import org.mockito.Mockito
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
@@ -41,6 +43,7 @@ import org.springframework.web.context.WebApplicationContext
 	"spring.datasource.password=",
 	"spring.datasource.driver-class-name=org.h2.Driver",
 	"spring.jpa.hibernate.ddl-auto=create-drop",
+	"spring.jpa.properties.hibernate.generate_statistics=true",
 	"spring.flyway.enabled=false",
 	"insureclaim.seed.enabled=false",
 ])
@@ -52,7 +55,33 @@ class KycSubmissionReviewTest(
 	@Autowired private val claimService: ClaimService,
 	@Autowired private val accounts: UserAccountService,
 	@Autowired private val context: WebApplicationContext,
+	@Autowired private val entityManagerFactory: EntityManagerFactory,
 ) {
+	@Test
+	fun `pending snapshot uses one query across equal-count queue changes`() {
+		val records = (0..100).map { index ->
+			val customer = users.save(User(email = "snapshot-$index@example.com", fullName = "Customer $index", role = Role.CUSTOMER.code))
+			verifications.save(KycVerification(user = customer, documentNumber = "ID-$index", fullNameOnDoc = customer.fullName))
+		}
+		verifications.flush()
+		val (service, _) = serviceFor(records.first().user)
+		val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
+		statistics.clear()
+		val before = service.pendingQueueSnapshot()
+		assertEquals(1L, statistics.queryExecutionCount)
+		assertEquals(records.map { requireNotNull(it.id) }.toSet(), before.map { it.id }.toSet())
+
+		records.first().status = KycStatus.REJECTED
+		val customer = users.save(User(email = "snapshot-new@example.com", fullName = "New customer", role = Role.CUSTOMER.code))
+		val added = verifications.save(KycVerification(user = customer, documentNumber = "ID-NEW", fullNameOnDoc = customer.fullName))
+		verifications.flush()
+		statistics.clear()
+		val after = service.pendingQueueSnapshot()
+		assertEquals(1L, statistics.queryExecutionCount)
+		assertEquals(before.size, after.size)
+		assertEquals(before.map { it.id }.toSet() - requireNotNull(records.first().id) + requireNotNull(added.id), after.map { it.id }.toSet())
+	}
+
 	@Test
 	fun `national id numbers are not screened against a format`() {
 		val verification = KycVerification(documentType = KycDocumentType.NIC)
@@ -181,6 +210,12 @@ class KycSubmissionReviewTest(
 		mvc.perform(get("/api/v1/admin/kyc/verifications").with(user(staffPrincipal)))
 			.andExpect(status().isOk)
 			.andExpect(content().string(not(containsString("123456789V"))))
+		mvc.perform(get("/api/v1/admin/kyc/verifications/pending-snapshot").with(user(staffPrincipal)))
+			.andExpect(status().isOk)
+			.andExpect(header().string("Cache-Control", containsString("no-store")))
+			.andExpect(content().string(not(containsString("123456789V"))))
+		mvc.perform(get("/api/v1/admin/kyc/verifications/pending-snapshot").with(user(customerPrincipal)))
+			.andExpect(status().isForbidden)
 		assertFailsWith<ForbiddenException> { service.reviewDocumentNumber(submitted.id, customer) }
 
 		service.decide(submitted.id, reviewer, false, "Cannot verify", true)

@@ -192,6 +192,10 @@ class KycService(
 	}
 
 	@Transactional(readOnly = true)
+	fun pendingQueueSnapshot(): List<KycVerificationResponse> =
+		kycRepository.findByStatusOrderBySubmittedAtAscIdAsc(KycStatus.PENDING).map(::screenedResponse)
+
+	@Transactional(readOnly = true)
 	fun reviewDocumentNumber(verificationId: Long, reviewer: User): KycReviewDocumentNumber {
 		if (!reviewer.isStaff()) {
 			throw ForbiddenException("Only insurer staff can review identity document numbers")
