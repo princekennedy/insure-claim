@@ -6,6 +6,9 @@ import com.britam.insureclaim.claim.ClaimDocumentType
 import com.britam.insureclaim.claim.ClaimRepository
 import com.britam.insureclaim.claim.ClaimService
 import com.britam.insureclaim.claim.ClaimStatus
+import com.britam.insureclaim.claim.ClaimStatusEvent
+import com.britam.insureclaim.claim.ClaimStatusEventRepository
+import com.britam.insureclaim.claim.CustomerClaimActivityController
 import com.britam.insureclaim.claim.FileClaimRequest
 import com.britam.insureclaim.claim.IncidentType
 import com.britam.insureclaim.claim.UpdateClaimStatusRequest
@@ -23,6 +26,7 @@ import com.britam.insureclaim.user.UserRepository
 import com.britam.insureclaim.vehicle.Vehicle
 import com.britam.insureclaim.vehicle.VehicleRepository
 import java.time.LocalDate
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -63,11 +67,44 @@ class ClaimReviewTaskTest(
 	@Autowired private val claims: ClaimRepository,
 	@Autowired private val claimService: ClaimService,
 	@Autowired private val claimController: ClaimController,
+	@Autowired private val statusEvents: ClaimStatusEventRepository,
+	@Autowired private val activityController: CustomerClaimActivityController,
 	@Autowired private val tasks: ClaimReviewTaskRepository,
 	@Autowired private val assignments: ClaimReviewTaskAssignmentRepository,
 	@Autowired private val service: ClaimReviewTaskService,
 	@Autowired private val controller: ClaimReviewTaskController,
 ) {
+	@Test
+	fun `recent claim activity is scoped to the signed in customer and excludes internal events`() {
+		val claim = reviewTask().claim
+		val other = user("other-customer", Role.CUSTOMER.code)
+		val otherClaim = claims.save(Claim(
+			claimNumber = "OTHER-CLAIM", customer = other, vehicle = claim.vehicle, policy = claim.policy,
+		))
+		val base = Instant.parse("2026-01-01T00:00:00Z")
+		for (index in 0..6) {
+			statusEvents.save(ClaimStatusEvent(claim = claim, toStatus = ClaimStatus.UNDER_REVIEW, occurredAt = base.plusSeconds(index.toLong())))
+		}
+		statusEvents.save(ClaimStatusEvent(claim = claim, visibleToCustomer = false, occurredAt = base.plusSeconds(20)))
+		statusEvents.save(ClaimStatusEvent(claim = otherClaim, occurredAt = base.plusSeconds(30)))
+		val customer = claim.customer
+		val principal = AuthenticatedUser(requireNotNull(customer.id), customer.email, customer.role, customer.fullName)
+		SecurityContextHolder.getContext().authentication =
+			UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		try {
+			val mvc = MockMvcBuilders.standaloneSetup(activityController).setControllerAdvice(GlobalExceptionHandler()).build()
+			mvc.perform(get("/api/v1/claims/recent-activity"))
+				.andExpect(status().isOk)
+				.andExpect(jsonPath("$.length()").value(5))
+				.andExpect(jsonPath("$[0].claimNumber").value("TASK-CLAIM"))
+				.andExpect(jsonPath("$[0].statusLabel").value("Under review"))
+				.andExpect(jsonPath("$[0].occurredAt").value("2026-01-01T00:00:06Z"))
+				.andExpect(jsonPath("$[4].occurredAt").value("2026-01-01T00:00:02Z"))
+		} finally {
+			SecurityContextHolder.clearContext()
+		}
+	}
+
 	@Test
 	fun `opening a task starts submitted claim review once and leaves other statuses unchanged`() {
 		val task = reviewTask()

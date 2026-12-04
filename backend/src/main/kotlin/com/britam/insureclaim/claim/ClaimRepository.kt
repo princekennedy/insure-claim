@@ -204,6 +204,15 @@ interface ClaimDocumentRepository : JpaRepository<ClaimDocument, Long> {
 interface ClaimStatusEventRepository : JpaRepository<ClaimStatusEvent, Long> {
 	fun findByClaimIdOrderByOccurredAtAsc(claimId: Long): List<ClaimStatusEvent>
 	fun findByClaimIdAndVisibleToCustomerTrueOrderByOccurredAtAsc(claimId: Long): List<ClaimStatusEvent>
+
+	@Query(
+		"""
+		SELECT e FROM ClaimStatusEvent e JOIN FETCH e.claim c
+		WHERE c.customer.id = :customerId AND e.visibleToCustomer = true
+		ORDER BY e.occurredAt DESC, e.id DESC
+		""",
+	)
+	fun findRecentCustomerActivity(@Param("customerId") customerId: Long, pageable: Pageable): List<ClaimStatusEvent>
 }
 
 interface ClaimPublicTokenRepository : JpaRepository<ClaimPublicToken, Long> {
