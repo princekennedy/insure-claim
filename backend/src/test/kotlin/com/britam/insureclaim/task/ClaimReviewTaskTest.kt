@@ -25,6 +25,7 @@ import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserRepository
 import com.britam.insureclaim.vehicle.Vehicle
 import com.britam.insureclaim.vehicle.VehicleRepository
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.Instant
 import kotlin.test.Test
@@ -74,6 +75,44 @@ class ClaimReviewTaskTest(
 	@Autowired private val service: ClaimReviewTaskService,
 	@Autowired private val controller: ClaimReviewTaskController,
 ) {
+	@Test
+	fun `staff dashboard summarizes all claims and rejects customer access`() {
+		val officer = user("dashboard-officer", Role.OFFICER.code)
+		val empty = claimService.dashboardSummary(officer)
+		assertEquals(0L, empty.totalClaims)
+		assertEquals(0, empty.totalClaimedAmount.compareTo(BigDecimal.ZERO))
+
+		val claim = reviewTask().claim
+		claim.estimatedAmount = BigDecimal("100.00")
+		val other = user("dashboard-other", Role.CUSTOMER.code)
+		claims.save(Claim(
+			claimNumber = "DASHBOARD-SETTLED", customer = other, vehicle = claim.vehicle, policy = claim.policy,
+			status = ClaimStatus.SETTLED, estimatedAmount = BigDecimal("200.00"), approvedAmount = BigDecimal("150.00"),
+		))
+		claims.save(Claim(
+			claimNumber = "DASHBOARD-REJECTED", customer = other, vehicle = claim.vehicle, policy = claim.policy,
+			status = ClaimStatus.REJECTED, approvedAmount = BigDecimal("90.00"),
+		))
+		claims.flush()
+		assertFailsWith<ForbiddenException> { claimService.dashboardSummary(other) }
+		val principal = AuthenticatedUser(requireNotNull(officer.id), officer.email, officer.role, officer.fullName)
+		SecurityContextHolder.getContext().authentication =
+			UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		try {
+			val mvc = MockMvcBuilders.standaloneSetup(claimController).setControllerAdvice(GlobalExceptionHandler()).build()
+			mvc.perform(get("/api/v1/claims/summary"))
+				.andExpect(status().isOk)
+				.andExpect(jsonPath("$.totalClaims").value(3))
+				.andExpect(jsonPath("$.openClaims").value(2))
+				.andExpect(jsonPath("$.settledClaims").value(1))
+				.andExpect(jsonPath("$.rejectedClaims").value(1))
+				.andExpect(jsonPath("$.totalClaimedAmount").value(300))
+				.andExpect(jsonPath("$.totalSettledAmount").value(150))
+		} finally {
+			SecurityContextHolder.clearContext()
+		}
+	}
+
 	@Test
 	fun `recent claim activity is scoped to the signed in customer and excludes internal events`() {
 		val claim = reviewTask().claim

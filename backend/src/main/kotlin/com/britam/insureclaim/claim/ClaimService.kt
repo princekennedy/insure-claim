@@ -200,6 +200,24 @@ class ClaimService(
 		return claim
 	}
 
+	@Transactional(readOnly = true)
+	fun dashboardSummary(actor: User): ClaimDashboardSummary {
+		if (!actor.canViewAllClaims()) {
+			throw ForbiddenException("You do not have access to the staff claim summary")
+		}
+		val counts = claimRepository.countGroupedByStatus().associate {
+			(it[0] as ClaimStatus) to (it[1] as Long)
+		}
+		return ClaimDashboardSummary(
+			totalClaims = counts.values.sum(),
+			openClaims = counts.filterKeys { it.isOpen }.values.sum(),
+			settledClaims = counts[ClaimStatus.SETTLED] ?: 0,
+			rejectedClaims = counts[ClaimStatus.REJECTED] ?: 0,
+			totalClaimedAmount = claimRepository.sumEstimated(),
+			totalSettledAmount = claimRepository.sumApprovedByStatus(ClaimStatus.SETTLED),
+		)
+	}
+
 	/**
 	 * Single filtered entry point used by both the customer list (scoped to their
 	 * own claims) and the staff queue (optionally across all customers).

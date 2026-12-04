@@ -88,6 +88,12 @@ interface ClaimRepository :
 	@Query("SELECT COALESCE(SUM(c.estimatedAmount), 0) FROM Claim c WHERE c.customer.id = :customerId AND c.estimatedAmount IS NOT NULL")
 	fun sumEstimatedByCustomer(@Param("customerId") customerId: Long): BigDecimal?
 
+	@Query("SELECT COALESCE(SUM(c.estimatedAmount), 0) FROM Claim c")
+	fun sumEstimated(): BigDecimal
+
+	@Query("SELECT COALESCE(SUM(c.approvedAmount), 0) FROM Claim c WHERE c.status = :status")
+	fun sumApprovedByStatus(@Param("status") status: ClaimStatus): BigDecimal
+
 	// ---------------------------------------------------------- analytics ----
 
 	@Query("SELECT c.status, COUNT(c) FROM Claim c GROUP BY c.status")

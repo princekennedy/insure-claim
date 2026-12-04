@@ -10,6 +10,16 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
+@Schema(name = "ClaimDashboardSummary", description = "Claim totals across the staff queue")
+data class ClaimDashboardSummary(
+	val totalClaims: Long,
+	val openClaims: Long,
+	val settledClaims: Long,
+	val rejectedClaims: Long,
+	val totalClaimedAmount: BigDecimal,
+	val totalSettledAmount: BigDecimal,
+)
+
 @Schema(name = "FileClaimRequest", description = "Everything needed to submit a new claim")
 data class FileClaimRequest(
 	@field:NotNull val vehicleId: Long,

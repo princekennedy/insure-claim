@@ -120,6 +120,11 @@ class ClaimController(
 		)
 	}
 
+	@Operation(summary = "Claim totals for the staff dashboard")
+	@GetMapping("/summary")
+	fun summary(): ClaimDashboardSummary =
+		claimService.dashboardSummary(accountService.requireCustomer(currentUser.requireId()))
+
 	@Operation(summary = "Full claim view with timeline, documents and next available stages")
 	@GetMapping("/{claimId}")
 	fun get(@PathVariable claimId: Long): ClaimDetailResponse {
