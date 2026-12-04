@@ -40,7 +40,7 @@ class PolicyOnboardingTest(
 	@Autowired private val claimService: ClaimService,
 ) {
 	@Test
-	fun `policy without insured value blocks approval until value is set`() {
+	fun `claim approval does not depend on sum insured but requires a positive amount`() {
 		val customer = users.save(User(email = "policy-customer@example.com", fullName = "Customer", role = Role.CUSTOMER.code))
 		val staff = users.save(User(email = "policy-staff@example.com", fullName = "Staff", role = Role.AGENT.code))
 		val vehicle = vehicles.save(Vehicle(owner = customer, registrationNumber = "POL-VEHICLE", make = "A", model = "B", year = 2020))
@@ -57,19 +57,17 @@ class PolicyOnboardingTest(
 			status = ClaimStatus.UNDER_REVIEW, estimatedAmount = BigDecimal("500.00"),
 		))
 		val request = UpdateClaimStatusRequest(status = ClaimStatus.APPROVED, approvedAmount = BigDecimal("500.00"))
-		val missing = assertFailsWith<BusinessRuleException> {
-			claimService.transition(claim, ClaimStatus.APPROVED, request, staff)
-		}
-		assertEquals("POLICY_SUM_INSURED_REQUIRED", missing.code)
-		assertNull(claim.approvedAmount)
-
-		policyService.update(created.id, UpdatePolicyRequest(sumInsured = BigDecimal("400.00")))
-		val exceeded = assertFailsWith<BusinessRuleException> {
-			claimService.transition(claim, ClaimStatus.APPROVED, request, staff)
-		}
-		assertEquals("APPROVED_AMOUNT_EXCEEDS_SUM_INSURED", exceeded.code)
-
-		policyService.update(created.id, UpdatePolicyRequest(sumInsured = BigDecimal("600.00")))
+		assertEquals("INVALID_APPROVED_AMOUNT", assertFailsWith<BusinessRuleException> {
+			claimService.approveRepairAmount(claim, BigDecimal.ZERO)
+		}.code)
 		assertEquals(ClaimStatus.APPROVED, claimService.transition(claim, ClaimStatus.APPROVED, request, staff).status)
+		assertEquals(0, requireNotNull(claim.approvedAmount).compareTo(BigDecimal("500.00")))
+		policyService.update(created.id, UpdatePolicyRequest(sumInsured = BigDecimal("400.00")))
+		val anotherClaim = claims.save(Claim(
+			claimNumber = "CLM-124", policy = policy, customer = customer, vehicle = vehicle,
+			status = ClaimStatus.UNDER_REVIEW, estimatedAmount = BigDecimal("500.00"),
+		))
+		assertEquals(ClaimStatus.APPROVED, claimService.transition(anotherClaim, ClaimStatus.APPROVED, request, staff).status)
+		assertEquals(0, requireNotNull(anotherClaim.approvedAmount).compareTo(BigDecimal("500.00")))
 	}
 }
