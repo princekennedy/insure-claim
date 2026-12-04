@@ -52,16 +52,19 @@ class ClaimReviewTaskService(
 
 	@Transactional
 	fun claim(taskId: Long, actor: User): ClaimReviewTaskResponse {
-		if (actor.role != Role.OFFICER.code) throw ForbiddenException("Only an officer can claim a task")
+		requireQueueRole(actor)
 		val task = taskForUpdate(taskId)
 		if (task.assignee != null) throw ConflictException("This task is already assigned", "TASK_ALREADY_ASSIGNED")
 		return assign(task, actor, actor)
 	}
 
 	@Transactional
-	fun assign(taskId: Long, officerId: Long, actor: User): ClaimReviewTaskResponse {
+	fun assign(taskId: Long, officerId: Long, actor: User, onlyIfUnassigned: Boolean = false): ClaimReviewTaskResponse {
 		requireManager(actor)
 		val task = taskForUpdate(taskId)
+		if (onlyIfUnassigned && task.assignee != null) {
+			throw ConflictException("This task is already assigned", "TASK_ALREADY_ASSIGNED")
+		}
 		val officer = users.findById(officerId).orElseThrow { NotFoundException("Officer", officerId) }
 		if (officer.role != Role.OFFICER.code || !officer.enabled) {
 			throw BusinessRuleException("The selected user must be an active officer", "INVALID_OFFICER")

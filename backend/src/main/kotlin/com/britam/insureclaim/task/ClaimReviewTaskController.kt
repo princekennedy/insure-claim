@@ -41,10 +41,10 @@ class ClaimReviewTaskController(
 	@PutMapping("/{taskId}/assignment")
 	@Auditable(action = "CLAIM_TASK_ASSIGN", description = "Assigned a review task", entityType = "CLAIM_TASK")
 	fun assign(@PathVariable taskId: Long, @Valid @RequestBody request: AssignTaskRequest): ClaimReviewTaskResponse =
-		service.assign(taskId, request.officerId, actor())
+		service.assign(taskId, request.officerId, actor(), request.onlyIfUnassigned)
 
 	private fun actor() = users.requireUser(currentUser.requireId())
 }
 
-data class AssignTaskRequest(@field:Positive val officerId: Long)
+data class AssignTaskRequest(@field:Positive val officerId: Long, val onlyIfUnassigned: Boolean = false)
 data class OpenClaimTaskRequest(@field:Positive val claimId: Long)

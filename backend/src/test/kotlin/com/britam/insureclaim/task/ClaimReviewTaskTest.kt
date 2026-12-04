@@ -36,6 +36,7 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -136,7 +137,7 @@ class ClaimReviewTaskTest(
 	}
 
 	@Test
-	fun `administrators can view tasks but cannot claim or assign them`() {
+	fun `administrators can view tasks but cannot assign other users`() {
 		val task = reviewTask()
 		val officer = user("officer", Role.OFFICER.code)
 		for (role in listOf(Role.ADMIN.code, Role.INSURER_ADMIN.code)) {
@@ -147,13 +148,47 @@ class ClaimReviewTaskTest(
 			try {
 				assertEquals(task.claim.id, controller.list().single().claimId)
 				assertFailsWith<ForbiddenException> { controller.officers() }
-				assertFailsWith<ForbiddenException> { controller.claim(requireNotNull(task.id)) }
 				assertFailsWith<ForbiddenException> {
 					controller.assign(requireNotNull(task.id), AssignTaskRequest(requireNotNull(officer.id)))
 				}
 			} finally {
 				SecurityContextHolder.clearContext()
 			}
+		}
+	}
+
+	@Test
+	fun `eligible reviewers can assign themselves without starting claim review`() {
+		val task = reviewTask()
+		val id = requireNotNull(task.id)
+		val manager = user("self-manager", Role.MANAGER.code)
+		val admin = user("self-admin", Role.ADMIN.code)
+		assertEquals(manager.id, service.claim(id, manager).assigneeId)
+		assertEquals(ClaimStatus.SUBMITTED, task.claim.status)
+		assertFailsWith<ConflictException> { service.claim(id, admin) }
+		assertFailsWith<ForbiddenException> { service.claim(id, task.claim.customer) }
+	}
+
+	@Test
+	fun `conditional assignment endpoint does not overwrite a task claimed in the meantime`() {
+		val task = reviewTask()
+		val first = user("conditional-first", Role.OFFICER.code)
+		val second = user("conditional-second", Role.OFFICER.code)
+		val manager = user("conditional-manager", Role.MANAGER.code)
+		service.claim(requireNotNull(task.id), first)
+		val principal = AuthenticatedUser(requireNotNull(manager.id), manager.email, manager.role, manager.fullName)
+		SecurityContextHolder.getContext().authentication =
+			UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		try {
+			val mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(GlobalExceptionHandler()).build()
+			mvc.perform(put("/api/v1/tasks/${task.id}/assignment")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""{"officerId":${second.id},"onlyIfUnassigned":true}"""))
+				.andExpect(status().isConflict)
+				.andExpect(jsonPath("$.code").value("TASK_ALREADY_ASSIGNED"))
+			assertEquals(first.id, service.list(manager).single().assigneeId)
+		} finally {
+			SecurityContextHolder.clearContext()
 		}
 	}
 
@@ -294,6 +329,8 @@ class ClaimReviewTaskTest(
 		assertEquals(first.id, service.claim(id, first).assigneeId)
 		assertFailsWith<ConflictException> { service.claim(id, second) }
 		assertFailsWith<ForbiddenException> { service.assign(id, requireNotNull(second.id), first) }
+		assertFailsWith<ConflictException> { service.assign(id, requireNotNull(second.id), manager, onlyIfUnassigned = true) }
+		assertEquals(first.id, service.list(manager).single().assigneeId)
 		assertEquals(second.id, service.assign(id, requireNotNull(second.id), manager).assigneeId)
 		assertEquals(2, assignments.count())
 		assertFailsWith<BusinessRuleException> { service.assign(id, requireNotNull(manager.id), manager) }
