@@ -53,7 +53,7 @@ class MinioFileStorageService(
 			client.putObject(
 				PutObjectArgs.builder()
 					.bucket(bucket)
-					.object(key)
+					.`object`(key)
 					.stream(input, bytes.size.toLong(), -1)
 					.contentType(contentType)
 					.build(),
@@ -73,7 +73,7 @@ class MinioFileStorageService(
 	override fun load(storagePath: String): ByteArray =
 		try {
 			client.getObject(
-				GetObjectArgs.builder().bucket(bucket).object(storagePath).build(),
+				GetObjectArgs.builder().bucket(bucket).`object`(storagePath).build(),
 			).use { it.readAllBytes() }
 		} catch (ex: ErrorResponseException) {
 			throw translateMissingObject(ex, storagePath)
@@ -81,7 +81,7 @@ class MinioFileStorageService(
 
 	override fun loadAsStream(storagePath: String): InputStream =
 		try {
-			client.getObject(GetObjectArgs.builder().bucket(bucket).object(storagePath).build())
+			client.getObject(GetObjectArgs.builder().bucket(bucket).`object`(storagePath).build())
 		} catch (ex: ErrorResponseException) {
 			throw translateMissingObject(ex, storagePath)
 		}
@@ -89,7 +89,7 @@ class MinioFileStorageService(
 	override fun delete(storagePath: String) {
 		try {
 			client.removeObject(
-				RemoveObjectArgs.builder().bucket(bucket).object(storagePath).build(),
+				RemoveObjectArgs.builder().bucket(bucket).`object`(storagePath).build(),
 			)
 		} catch (ex: Exception) {
 			log.warn("Could not delete MinIO object {}: {}", storagePath, ex.message)
@@ -105,7 +105,7 @@ class MinioFileStorageService(
 				client.removeObject(
 					RemoveObjectArgs.builder()
 						.bucket(bucket)
-						.object(result.get().objectName())
+						.`object`(result.get().objectName())
 						.build(),
 				)
 			}
