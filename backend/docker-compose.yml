@@ -5,6 +5,16 @@
       dockerfile: Dockerfile
     container_name: insureclaim-backend
     restart: unless-stopped
+    environment:
+      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PWD: ${EMAIL_PWD:-}
+      EMAIL_ENCRYPTION: ${EMAIL_ENCRYPTION:-starttls}
+      EMAIL_SSL: ${EMAIL_SSL:-false}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-InsureClaim}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
     ports:
       - "8080:8080"
     volumes:

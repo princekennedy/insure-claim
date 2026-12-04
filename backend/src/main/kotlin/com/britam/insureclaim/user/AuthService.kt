@@ -26,6 +26,7 @@ class AuthService(
 	private val jwtService: JwtService,
 	private val roleRepository: com.britam.insureclaim.role.RoleRepository,
 	private val rolePermissionRepository: com.britam.insureclaim.role.RolePermissionRepository,
+	private val passwordResetEmailService: PasswordResetEmailService,
 ) {
 
 	private val log = LoggerFactory.getLogger(javaClass)
@@ -134,10 +135,12 @@ class AuthService(
 	fun forgotPassword(request: ForgotPasswordRequest) {
 		val email = request.email.trim().lowercase(Locale.ROOT)
 		val user = userRepository.findByEmailIgnoreCase(email).orElse(null) ?: return // Silently return
-		user.resetToken = java.util.UUID.randomUUID().toString()
+		val token = java.util.UUID.randomUUID().toString()
+		user.resetToken = token
 		user.resetTokenExpiresAt = Instant.now().plus(Duration.ofHours(1))
 		userRepository.save(user)
-		log.info("Generated password reset token for user {}: {} (simulate sending email)", user.id, user.resetToken)
+		passwordResetEmailService.sendResetLink(user.email, token)
+		log.info("Sent password reset email for user {}", user.id)
 	}
 
 	fun resetPassword(request: ResetPasswordRequest) {
