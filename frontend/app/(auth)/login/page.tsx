@@ -83,7 +83,10 @@ export default function LoginPage() {
 
   return (
     <form onSubmit={handleSubmit} className={styles.form}>
-      <h1 className={styles.title}>Welcome back</h1>
+      <div className={styles.intro}>
+        <h1 className={styles.title}>Welcome back</h1>
+        <p className={styles.subtitle}>Sign in to manage your claims and policies</p>
+      </div>
 
       {(error || blocked) && (
         <div className={styles.error}>
@@ -125,18 +128,19 @@ export default function LoginPage() {
         <span>Secure login with end-to-end encryption</span>
       </div>
 
-      <Button type="submit" fullWidth disabled={loading}>
-        {loading ? 'Signing in...' : 'Sign in'}
+      <Button type="submit" fullWidth loading={loading}>
+        Sign in
       </Button>
 
-      <div style={{ textAlign: 'center' }}>
-        <Link href="/forgot-password" className={styles.link} style={{ fontSize: '0.875rem' }}>
+      <div className={styles.forgotRow}>
+        <Link href="/forgot-password" className={styles.link}>
           Forgot password?
         </Link>
       </div>
 
       <p className={styles.footer}>
-        Don&apos;t have an account?{' '}          <Link href="/register" className={styles.link}>
+        Don&apos;t have an account?{' '}
+        <Link href="/register" className={styles.link}>
           Sign up
         </Link>
       </p>

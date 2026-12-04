@@ -1,87 +1,42 @@
-.container {
+.layout {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
+  background-color: var(--theme-surface-muted);
+}
+
+.main {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 50%, #f0f4f8 100%);
+  padding: 3rem 1.5rem;
   position: relative;
-  overflow: hidden;
-}
-
-.background {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-.bgPattern {
-  position: absolute;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M40 0l40 40-40 40L0 40 40 0zm0 10L10 40l30 30 30-30-30-30z'/%3E%3Cpath d='M40 20l20 20-20 20L20 40l20-20z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-  opacity: 0.6;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 50%, #f0f4f8 100%);
 }
 
 .card {
   position: relative;
   width: 100%;
-  max-width: 420px;
-  background-color: var(--theme-surface-muted);
-  border-radius: 0.75rem;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1),
-    0 10px 10px -5px rgba(0, 0, 0, 0.04);
-  overflow: hidden;
+  max-width: 520px;
+  background-color: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: 1rem;
+  box-shadow: 0 24px 48px -24px rgba(37, 99, 235, 0.35),
+    0 12px 24px -18px rgba(15, 23, 42, 0.25);
+  padding: 2rem;
 }
 
-.header {
-  padding: 1.5rem;
-  text-align: center;
-  background-color: var(--theme-surface-muted);
-  border-bottom: 1px solid var(--theme-border);
+@media (max-width: 520px) {
+  .main {
+    padding: 1.5rem 1rem;
+  }
+
+  .card {
+    padding: 1.5rem 1.25rem;
+  }
 }
 
-.logo {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  color: var(--theme-text-primary);
-}
-
-.logoContainer {
-  display: flex;
-  flex-direction: column;
-}
-
-.logoText {
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: #0066CC;
-  line-height: 1.2;
-}
-
-.logoTagline {
-  font-size: 0.75rem;
-  color: #C06C5C;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.tagline {
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--theme-text-subtle);
-}
-
-.content {
-  padding: 1.5rem;
-}
-
-.footer {
-  padding: 1rem 1.5rem;
-  text-align: center;
-  border-top: 1px solid var(--theme-border);
-  font-size: 0.75rem;
-  background-color: #0066CC;
-  color: white;
+:global(:root[data-theme='dark']) .main {
+  background: linear-gradient(135deg, #0b1220 0%, #111d31 50%, #0b1220 100%);
 }
