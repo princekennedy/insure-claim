@@ -22,9 +22,9 @@ export function openClaimTask(id: number, claimId: number): Promise<ClaimDetailR
   });
 }
 
-export function assignTask(id: number, officerId: number): Promise<ClaimTask> {
+export function assignTask(id: number, officerId: number, onlyIfUnassigned = false): Promise<ClaimTask> {
   return authenticatedRequest(() => request<ClaimTask>(`/tasks/${id}/assignment`, {
     method: 'PUT',
-    body: JSON.stringify({ officerId }),
+    body: JSON.stringify({ officerId, onlyIfUnassigned }),
   }));
 }

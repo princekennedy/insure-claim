@@ -46,6 +46,11 @@ test('filters both types before paginating, with type-specific status and claim 
   assert.equal(helpers.paginateTasks(all, 99, 10).visible.length, 3);
 });
 
+test('finds KYC tasks by assigned reviewer', () => {
+  const rows = [{ type: 'KYC', task: { ...kyc(42), assigneeId: 7, assigneeName: 'Ada Officer' } }];
+  assert.deepEqual(helpers.filterUnifiedTasks(rows, 'ada officer', 'all', 'all', 'all'), rows);
+});
+
 test('reports partial failures without hiding available tasks and skips unauthorized claims', async () => {
   const claimRows = [claim(1)];
   const kycRows = [kyc(2)];

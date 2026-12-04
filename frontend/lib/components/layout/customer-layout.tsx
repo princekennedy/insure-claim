@@ -1,12 +1,14 @@
 'use client';
 
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Avatar } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { getCurrentUser, logout } from '../../services/auth';
+import { getRecentClaimActivity, type CustomerClaimActivity } from '../../services/customer-activity';
+import { formatDate } from '../../types/claim';
 import styles from './app-layout.module.css';
 
 interface CustomerLayoutProps {
@@ -101,6 +103,10 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
   const pathname = usePathname();
   const [currentUser, setCurrentUser] = useState<{ fullName: string } | null>(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [activity, setActivity] = useState<CustomerClaimActivity[] | null>(null);
+  const [activityError, setActivityError] = useState('');
+  const notificationButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,6 +125,33 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    let requestNumber = 0;
+    const refresh = () => {
+      const currentRequest = ++requestNumber;
+      getRecentClaimActivity()
+        .then((result) => {
+          if (!active || currentRequest !== requestNumber) return;
+          setActivity(result);
+          setActivityError('');
+        })
+        .catch((error: unknown) => {
+          if (!active || currentRequest !== requestNumber) return;
+          setActivity(null);
+          setActivityError(error instanceof Error ? error.message : 'Unable to load claim updates.');
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [pathname, notificationsOpen]);
 
   const handleLogoutConfirm = () => {
     setLogoutModalOpen(false);
@@ -192,10 +225,43 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
                 <span>New Claim</span>
               </Link>
             )}
-            <button className={styles.notificationButton} aria-label="Notifications">
-              <BellIcon />
-              <span className={styles.notificationBadge}>3</span>
-            </button>
+            <div className={styles.notifications}>
+              <button
+                ref={notificationButtonRef}
+                type="button"
+                className={styles.notificationButton}
+                aria-label={activity?.length ? `Notifications: ${activity.length} recent claim updates` : 'Notifications'}
+                aria-expanded={notificationsOpen}
+                aria-controls="customer-notifications"
+                onClick={() => setNotificationsOpen((open) => !open)}
+              >
+                <BellIcon />
+                {activity != null && activity.length > 0 && <span className={styles.notificationBadge}>{activity.length}</span>}
+              </button>
+              {notificationsOpen && (
+                <div className={styles.notificationPanel} id="customer-notifications">
+                  <div className={styles.notificationHeader}>
+                    <strong>Recent claim updates</strong>
+                    <button type="button" className={styles.notificationClose} aria-label="Close notifications" onClick={() => { setNotificationsOpen(false); notificationButtonRef.current?.focus(); }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6 6 18" />
+                      </svg>
+                    </button>
+                  </div>
+                  {activityError ? <p role="alert">Unable to load notifications: {activityError}</p> : activity === null ? <p>Loading notifications...</p> : activity.length === 0 ? <p>No claim updates yet.</p> : (
+                    <>
+                      <p>Latest updates, not unread notifications.</p>
+                      <ul>
+                        {activity.map((item) => (
+                          <li key={item.id}>{item.claimNumber} — {item.statusLabel} ({formatDate(item.occurredAt)})</li>
+                        ))}
+                      </ul>
+                      <Link href="/customer/claims" onClick={() => setNotificationsOpen(false)}>View claims</Link>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
             {currentUser && (
               <Link
                 href="/customer/account"

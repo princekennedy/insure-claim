@@ -41,7 +41,7 @@ export function filterUnifiedTasks(tasks: UnifiedTask[], search: string, type: T
     if (assignment !== 'all' && (entry.type !== 'Claim' || (assignment === 'unassigned') !== (entry.task.assigneeId == null))) return false;
     const fields = entry.type === 'Claim'
       ? [entry.task.claimNumber, task.customerName, entry.task.vehicleRegistration, entry.task.assigneeName || '', 'claim']
-      : [String(entry.task.id), `KYC #${entry.task.id}`, task.customerName, entry.task.fullNameOnDocument, entry.task.documentLabel, 'kyc'];
+      : [String(entry.task.id), `KYC #${entry.task.id}`, task.customerName, entry.task.fullNameOnDocument, entry.task.documentLabel, entry.task.assigneeName || '', 'kyc'];
     return !query || fields.some((value) => value.toLowerCase().includes(query));
   });
 }

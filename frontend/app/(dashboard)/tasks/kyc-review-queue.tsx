@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Dialog } from '@/lib/components/ui';
-import { approveKyc, getKycImageUrl, getKycReviewDocumentNumber, rejectKyc } from '@/lib/services/kyc';
+import { approveKyc, getKycImageUrl, getKycReviewDocumentNumber, rejectKyc, startKycReview } from '@/lib/services/kyc';
 import { formatDateTime } from '@/lib/types/claim';
 import type { KycImageSide, KycVerificationResponse } from '@/lib/types/kyc';
 import styles from './tasks.module.css';
@@ -11,8 +11,10 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unable to complete the request.';
 }
 
-export function KycReviewDialog({ task, onClose, onUpdated }: {
+export function KycReviewDialog({ task, canStartReview, onAssignment, onClose, onUpdated }: {
   task: KycVerificationResponse | null;
+  canStartReview: boolean;
+  onAssignment: (id: number, assigneeId: number, assigneeName: string) => void;
   onClose: () => void;
   onUpdated: (message: string) => void;
 }) {
@@ -33,7 +35,24 @@ export function KycReviewDialog({ task, onClose, onUpdated }: {
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [documentNumber, setDocumentNumber] = useState<{ id: number; attempt: number; value?: string; error?: string } | null>(null);
   const [numberAttempt, setNumberAttempt] = useState(0);
+  const [reviewAttempt, setReviewAttempt] = useState(0);
+  const [review, setReview] = useState<{ id: number; attempt: number; canReview?: boolean; assigneeName?: string; error?: string } | null>(null);
   const selected = task?.id ?? null;
+
+  useEffect(() => {
+    if (selected === null || !canStartReview) return;
+    let active = true;
+    startKycReview(selected)
+      .then((result) => {
+        if (!active) return;
+        onAssignment(selected, result.assigneeId, result.assigneeName);
+        setReview({ id: selected, attempt: reviewAttempt, canReview: result.canReview, assigneeName: result.assigneeName });
+      })
+      .catch((err: unknown) => {
+        if (active) setReview({ id: selected, attempt: reviewAttempt, error: errorMessage(err) });
+      });
+    return () => { active = false; };
+  }, [selected, canStartReview, onAssignment, reviewAttempt]);
 
   useEffect(() => {
     if (selected === null || side === null) return;
@@ -107,6 +126,8 @@ export function KycReviewDialog({ task, onClose, onUpdated }: {
   const openTask = task;
   const currentPreview = preview?.id === selected && preview.side === side && preview.attempt === previewAttempt ? preview : null;
   const currentNumber = documentNumber?.id === selected && documentNumber.attempt === numberAttempt ? documentNumber : null;
+  const currentReview = review?.id === selected && review.attempt === reviewAttempt ? review : null;
+  const mayDecide = canStartReview && currentReview?.canReview === true;
 
   return (
       <Dialog
@@ -119,8 +140,8 @@ export function KycReviewDialog({ task, onClose, onUpdated }: {
         classNames={{ content: styles.dialogContent }}
         footer={openTask && (
           <>
-            <Button type="button" disabled={busy} onClick={() => void decide(openTask.id, true)}>Approve</Button>
-            <Button type="button" variant="danger" disabled={busy} onClick={() => void decide(openTask.id, false)}>Reject</Button>
+            <Button type="button" disabled={busy || !mayDecide} onClick={() => void decide(openTask.id, true)}>Approve</Button>
+            <Button type="button" variant="danger" disabled={busy || !mayDecide} onClick={() => void decide(openTask.id, false)}>Reject</Button>
             <Button type="button" variant="secondary" disabled={busy} onClick={closeDialog}>Cancel</Button>
           </>
         )}
@@ -128,6 +149,10 @@ export function KycReviewDialog({ task, onClose, onUpdated }: {
         {openTask && (
           <div className={styles.kycDetails}>
             <div>
+              {!canStartReview && <p role="status">Your role can view this task but cannot review it.</p>}
+              {canStartReview && !currentReview && <p role="status">Starting review...</p>}
+              {currentReview?.error && <p role="alert">Unable to start review: {currentReview.error} <Button type="button" variant="secondary" size="sm" onClick={() => setReviewAttempt((attempt) => attempt + 1)}>Retry</Button></p>}
+              {currentReview?.canReview === false && <p role="status">Assigned to {currentReview.assigneeName}. You can view this task but only the assigned reviewer can decide it.</p>}
               <div className={styles.claimHeading}>
                 <strong>KYC #{openTask.id}</strong>
               </div>
@@ -182,8 +207,8 @@ export function KycReviewDialog({ task, onClose, onUpdated }: {
                   </>
                 )}
                 <label htmlFor={`reason-${openTask.id}`}>Rejection reason</label>
-                <textarea id={`reason-${openTask.id}`} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy} />
-                <label><input type="checkbox" checked={resubmitAllowed} onChange={(event) => setResubmitAllowed(event.target.checked)} disabled={busy} /> Allow resubmission</label>
+                <textarea id={`reason-${openTask.id}`} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy || !mayDecide} />
+                <label><input type="checkbox" checked={resubmitAllowed} onChange={(event) => setResubmitAllowed(event.target.checked)} disabled={busy || !mayDecide} /> Allow resubmission</label>
                 {actionError && <p className={styles.actionError} role="alert">{actionError}</p>}
               </div>
             </div>

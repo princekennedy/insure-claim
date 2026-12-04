@@ -52,6 +52,7 @@ export interface ClaimDetailResponse {
   canSubmitFeedback: boolean;
   createdAt: string;
   updatedAt: string;
+  reviewAssignedTo?: string | null;
 }
 
 export interface ClaimPartyResponse {

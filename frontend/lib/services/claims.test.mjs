@@ -94,5 +94,16 @@ test('opens the matching claim task and returns the updated claim', async (t) =>
     assert.deepEqual(JSON.parse(options.body), { claimId: 42 });
     return Response.json({ summary: { id: 42, status: 'UNDER_REVIEW' } });
   });
+
   assert.deepEqual(await tasks.openClaimTask(7, 42), { summary: { id: 42, status: 'UNDER_REVIEW' } });
+});
+
+test('assigns a claim only if it is still unassigned', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.match(url, /\/api\/v1\/tasks\/7\/assignment$/);
+    assert.equal(options.method, 'PUT');
+    assert.deepEqual(JSON.parse(options.body), { officerId: 3, onlyIfUnassigned: true });
+    return Response.json({ id: 7, assigneeId: 3 });
+  });
+  assert.deepEqual(await tasks.assignTask(7, 3, true), { id: 7, assigneeId: 3 });
 });

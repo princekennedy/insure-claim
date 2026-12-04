@@ -243,6 +243,7 @@ export default function ClaimDetailPage() {
     <div className={styles.page}>
       {error && <Alert type="error" onDismiss={() => setError('')}>{error}</Alert>}
       {success && <Alert type="success" onDismiss={() => setSuccess('')}>{success}</Alert>}
+      {claim.reviewAssignedTo && <Alert type="info">This task is assigned to {claim.reviewAssignedTo}. You can view the claim, but only the assigned reviewer can update it.</Alert>}
       {reviewError && (
         <Alert type="error">
           Unable to start review: {reviewError}{' '}
@@ -351,12 +352,12 @@ export default function ClaimDetailPage() {
                         <button type="button" className={styles.downloadButton} onClick={() => void handleDownloadDocument(doc)}>
                           Download
                         </button>
-                        <button
+                        {!claim.reviewAssignedTo && <button
                           onClick={() => handleDeleteDocument(doc.id)}
                           className={styles.deleteButton}
                         >
                           Delete
-                        </button>
+                        </button>}
                       </div>
                       <Dialog
                         isOpen={previewDocument !== null}
@@ -385,7 +386,7 @@ export default function ClaimDetailPage() {
                 )}
               </div>
 
-              <div className={styles.uploadSection}>
+              {!claim.reviewAssignedTo && <div className={styles.uploadSection}>
                 <Select
                   label="Document Type"
                   options={Object.entries(CLAIM_DOCUMENT_TYPE_LABELS).map(([value, label]) => ({
@@ -413,7 +414,7 @@ export default function ClaimDetailPage() {
                     {documentLoading ? 'Uploading...' : 'Upload Document'}
                   </label>
                 </div>
-              </div>
+              </div>}
             </CardContent>
           </Card>
         </div>

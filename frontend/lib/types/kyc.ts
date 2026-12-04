@@ -35,6 +35,8 @@ export interface KycVerificationResponse {
   hasFrontImage: boolean;
   hasBackImage: boolean;
   hasSelfie: boolean;
+  assigneeId?: number | null;
+  assigneeName?: string | null;
 }
 
 export type KycDocumentType = 'NIC' | 'PASSPORT' | 'DRIVING_LICENSE';

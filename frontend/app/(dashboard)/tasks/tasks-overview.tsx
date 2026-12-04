@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Button, PageHeader, PageLoader } from '@/lib/components/ui';
-import { getPendingKycQueueSnapshot } from '@/lib/services/kyc';
-import { getTasks } from '@/lib/services/tasks';
+import { getPendingKycQueueSnapshot, startKycReview } from '@/lib/services/kyc';
+import { assignTask, claimTask, getTasks } from '@/lib/services/tasks';
 import { formatDateTime } from '@/lib/types/claim';
 import type { Role } from '@/lib/types/auth';
-import type { ClaimTask } from '@/lib/types/task';
+import type { ClaimTask, TaskOfficer } from '@/lib/types/task';
 import type { KycVerificationResponse } from '@/lib/types/kyc';
 import { ClaimAssignmentDialog } from './task-queue';
+import { AssignmentPicker } from './assignment-picker';
 import { KycReviewDialog } from './kyc-review-queue';
 import { filterUnifiedTasks, isKycReviewDestination, loadTaskSources, paginateTasks } from './unified-tasks';
 import type { AssignmentFilter, TaskTypeFilter, UnifiedTask } from './unified-tasks';
@@ -27,7 +28,7 @@ function dateLabel(value: string): string {
   return Number.isNaN(new Date(value).getTime()) ? value : formatDateTime(value);
 }
 
-export function TasksOverview({ role }: { role: Role }) {
+export function TasksOverview({ role, currentUser }: { role: Role; currentUser: TaskOfficer }) {
   const canViewClaimTasks = role === 'OFFICER' || role === 'MANAGER' || role === 'ADMIN' || role === 'INSURER_ADMIN';
   const [claims, setClaims] = useState<ClaimTask[]>([]);
   const [kyc, setKyc] = useState<KycVerificationResponse[]>([]);
@@ -42,8 +43,9 @@ export function TasksOverview({ role }: { role: Role }) {
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<UnifiedTask | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [assignmentNotice, setAssignmentNotice] = useState('');
   const requestId = useRef(0);
-  const queueHeading = useRef<HTMLHeadingElement>(null);
+  const queueSection = useRef<HTMLElement>(null);
   const focusAfterReview = useRef(false);
 
   const showKyc = useCallback(() => {
@@ -53,6 +55,29 @@ export function TasksOverview({ role }: { role: Role }) {
     setAssignment('all');
     setPage(0);
   }, []);
+
+  const updateKycAssignment = useCallback((id: number, assigneeId: number, assigneeName: string) => {
+    setKyc((current) => current.map((task) => task.id === id ? { ...task, assigneeId, assigneeName } : task));
+  }, []);
+
+  async function assignUnassigned(entry: UnifiedTask, user: TaskOfficer) {
+    setAssignmentNotice('');
+    if (entry.type === 'Claim') {
+      const updated = user.id === currentUser.id
+        ? await claimTask(entry.task.id)
+        : await assignTask(entry.task.id, user.id, true);
+      setClaims((current) => current.map((task) => task.id === updated.id ? updated : task));
+      setAnnouncement(`${entry.task.claimNumber} assigned to ${updated.assigneeName}.`);
+    } else {
+      const result = await startKycReview(entry.task.id);
+      updateKycAssignment(entry.task.id, result.assigneeId, result.assigneeName);
+      const text = result.canReview
+        ? `KYC #${entry.task.id} assigned to ${result.assigneeName}.`
+        : `KYC #${entry.task.id} was already assigned to ${result.assigneeName}; it was not reassigned.`;
+      setAnnouncement(text);
+      if (!result.canReview) setAssignmentNotice(text);
+    }
+  }
 
   const load = useCallback(async () => {
     const id = ++requestId.current;
@@ -104,7 +129,7 @@ export function TasksOverview({ role }: { role: Role }) {
   useEffect(() => {
     if (!selected && focusAfterReview.current) {
       focusAfterReview.current = false;
-      queueHeading.current?.focus();
+      queueSection.current?.focus();
     }
   }, [selected]);
 
@@ -130,9 +155,9 @@ export function TasksOverview({ role }: { role: Role }) {
         <p className={styles.srOnly} role="status">{announcement}</p>
         {claimError && <Alert type="error">Claim tasks unavailable: {claimError} Results exclude claim tasks. Use Refresh to retry.</Alert>}
         {kycError && <Alert type="error">Unable to load KYC tasks ({kycError}).</Alert>}
-        <section className={styles.queue} id="kyc-review" aria-labelledby="queue-heading" aria-busy={loading}>
+        {assignmentNotice && <Alert type="info" onDismiss={() => setAssignmentNotice('')}>{assignmentNotice}</Alert>}
+        <section ref={queueSection} tabIndex={-1} className={styles.queue} id="kyc-review" aria-label="Review queue" aria-busy={loading}>
           <div className={styles.queueHeader}>
-            <div><h2 id="queue-heading" ref={queueHeading} tabIndex={-1} className={styles.queueHeading}>Review queue</h2><p>{loading ? 'Loading task sources…' : incomplete ? 'Some task sources are unavailable' : `${rows.length} ${rows.length === 1 ? 'task' : 'tasks'}`}</p></div>
             <Button type="button" variant="secondary" size="sm" loading={loading} disabled={!!selected} onClick={() => void load()}>Refresh</Button>
           </div>
           {awaitingFirstSource ? <PageLoader message="Loading tasks..." /> : (
@@ -152,7 +177,7 @@ export function TasksOverview({ role }: { role: Role }) {
                         <td><Link className={styles.rowLink} href={`/claims/${entry.task.claimId}?reviewTask=${entry.task.id}`}>{entry.task.claimNumber}</Link></td>
                         <td><Link className={styles.rowLink} href={`/claims/${entry.task.claimId}?reviewTask=${entry.task.id}`}>Review claim: {entry.task.customerName}</Link><span className={styles.rowMeta}>{entry.task.vehicleRegistration} · Submitted {dateLabel(entry.task.submittedAt)}</span></td>
                         <td data-label="Type">Claim</td><td data-label="Status"><span className={styles.status}>{entry.task.claimStatus.replace(/_/g, ' ')}</span></td>
-                        <td data-label="Assigned to">{entry.task.assigneeId == null ? 'Unassigned' : entry.task.assigneeName || `Officer #${entry.task.assigneeId}`}</td>
+                        <td data-label="Assigned to">{entry.task.assigneeId == null ? <AssignmentPicker label={entry.task.claimNumber} currentUser={currentUser} includeOfficers={role === 'MANAGER'} onAssign={(user) => assignUnassigned(entry, user)} /> : entry.task.assigneeName || `Officer #${entry.task.assigneeId}`}</td>
                         <td><Button type="button" variant="secondary" size="sm" className={styles.rowAction} aria-haspopup="dialog" aria-label={`Manage assignment for ${entry.task.claimNumber}`} onClick={() => setSelected(entry)}>Assignment</Button></td>
                       </tr>
                     ) : (
@@ -160,7 +185,7 @@ export function TasksOverview({ role }: { role: Role }) {
                         <td><button type="button" className={styles.rowButton} aria-haspopup="dialog" onClick={() => setSelected(entry)}>KYC #{entry.task.id}</button></td>
                         <td><button type="button" className={styles.rowButton} aria-haspopup="dialog" onClick={() => setSelected(entry)}>Review identity: {entry.task.customerName}</button><span className={styles.rowMeta}>{entry.task.documentLabel} · Submitted {dateLabel(entry.task.updatedAt)}</span></td>
                         <td data-label="Type">KYC</td><td data-label="Status"><span className={styles.status}>{entry.task.statusLabel || entry.task.status.replace(/_/g, ' ')}</span></td>
-                        <td data-label="Assigned to">Not applicable</td>
+                        <td data-label="Assigned to">{entry.task.assigneeId == null ? role === 'AGENT' ? 'Unassigned' : <AssignmentPicker label={`KYC-${entry.task.id}`} currentUser={currentUser} includeOfficers={false} onAssign={(user) => assignUnassigned(entry, user)} /> : entry.task.assigneeName || `Reviewer #${entry.task.assigneeId}`}</td>
                         <td><Button type="button" variant="secondary" size="sm" className={styles.rowAction} aria-haspopup="dialog" aria-label={`Review KYC ${entry.task.id}`} onClick={() => setSelected(entry)}>Review</Button></td>
                       </tr>
                     ))}
@@ -175,7 +200,7 @@ export function TasksOverview({ role }: { role: Role }) {
         </section>
       </div>
       {selected?.type === 'Claim' && canViewClaimTasks && <ClaimAssignmentDialog role={role} task={selected.task} onClose={() => setSelected(null)} onUpdated={(task, message) => { setClaims((current) => current.map((item) => item.id === task.id ? task : item)); setSelected({ type: 'Claim', task }); setAnnouncement(message); }} />}
-      {selected?.type === 'KYC' && <KycReviewDialog task={selected.task} onClose={() => setSelected(null)} onUpdated={(message) => { focusAfterReview.current = true; setSelected(null); setAnnouncement(message); void load(); }} />}
+      {selected?.type === 'KYC' && <KycReviewDialog task={selected.task} canStartReview={role !== 'AGENT'} onAssignment={updateKycAssignment} onClose={() => setSelected(null)} onUpdated={(message) => { focusAfterReview.current = true; setSelected(null); setAnnouncement(message); void load(); }} />}
     </div>
   );
 }
