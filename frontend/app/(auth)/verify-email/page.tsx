@@ -13,26 +13,19 @@ function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token') || '';
 
-  const [status, setStatus] = useState<Status>('verifying');
-  const [message, setMessage] = useState('');
-  const [signedIn, setSignedIn] = useState(false);
+  const [status, setStatus] = useState<Status>(token ? 'verifying' : 'error');
+  const [message, setMessage] = useState(
+    token ? '' : 'This verification link is missing its token. Request a new email below.',
+  );
   const [email, setEmail] = useState('');
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState('');
   const [resendError, setResendError] = useState('');
 
   useEffect(() => {
-    setSignedIn(isAuthenticated());
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
 
-    if (!token) {
-      setStatus('error');
-      setMessage('This verification link is missing its token. Request a new email below.');
-      return;
-    }
+    if (!token) return;
 
     verifyEmail({ token })
       .then(() => {
@@ -87,7 +80,7 @@ function VerifyEmailContent() {
           Thanks for confirming your email address. Your account is now fully verified.
         </p>
         <p className={styles.homeLink}>
-          {signedIn ? (
+          {isAuthenticated() ? (
             <Link href="/dashboard" className={styles.link}>
               Go to dashboard
             </Link>
