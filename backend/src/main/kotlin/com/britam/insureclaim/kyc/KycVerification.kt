@@ -107,6 +107,10 @@ class KycVerification(
 	@Column(name = "verified_by")
 	var verifiedBy: Long? = null,
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "review_assignee_id")
+	var reviewAssignee: User? = null,
+
 	@Column(name = "verified_at")
 	var verifiedAt: Instant? = null,
 

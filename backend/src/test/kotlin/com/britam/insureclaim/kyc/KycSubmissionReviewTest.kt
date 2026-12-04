@@ -29,8 +29,10 @@ import org.springframework.mock.web.MockMultipartFile
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -142,6 +144,7 @@ class KycSubmissionReviewTest(
 		assertEquals(KycStatus.PENDING, service.latest(requireNotNull(customer.id))?.status)
 
 		val reviewer = staff()
+		service.startReview(submitted.id, reviewer)
 		val rejected = service.decide(submitted.id, reviewer, false, "Invalid document", true)
 		assertEquals(KycStatus.REJECTED, rejected.status)
 		assertEquals("Invalid document", rejected.failureReason)
@@ -156,6 +159,7 @@ class KycSubmissionReviewTest(
 		assertEquals(submitted.id, resubmitted.id)
 		assertEquals(resubmitted.id, service.queue(null, 0, 20).content.single().id)
 		assertEquals(1L, service.queue(null, 0, 1).totalElements)
+		assertNull(service.pendingQueueSnapshot().single().assigneeId)
 	}
 
 	@Test
@@ -176,7 +180,9 @@ class KycSubmissionReviewTest(
 		assertNull(submitted.expiresAt)
 		assertEquals(submitted.id, service.queue(null, 0, 20).content.single().id)
 
-		val approved = service.decide(submitted.id, staff(), true, null, false)
+		val reviewer = staff()
+		service.startReview(submitted.id, reviewer)
+		val approved = service.decide(submitted.id, reviewer, true, null, false)
 		assertEquals(KycStatus.VERIFIED, approved.status)
 		assertNotNull(approved.expiresAt)
 		assertEquals(0L, service.queue(null, 0, 20).totalElements)
@@ -218,16 +224,64 @@ class KycSubmissionReviewTest(
 			.andExpect(status().isForbidden)
 		assertFailsWith<ForbiddenException> { service.reviewDocumentNumber(submitted.id, customer) }
 
+		service.startReview(submitted.id, reviewer)
 		service.decide(submitted.id, reviewer, false, "Cannot verify", true)
 		mvc.perform(get(reviewUrl).with(user(staffPrincipal)))
 			.andExpect(status().isConflict)
+	}
+
+	@Test
+	fun `opening review assigns first reviewer and prevents others from deciding`() {
+		val customer = customer()
+		val reviewer = staff()
+		val other = users.save(User(email = "other-kyc@example.com", fullName = "Other", role = Role.MANAGER.code))
+		val agent = users.save(User(email = "agent-kyc@example.com", fullName = "Agent", role = Role.AGENT.code))
+		val (service, image) = serviceFor(customer)
+		val submitted = service.submit(
+			requireNotNull(customer.id),
+			KycSubmissionRequest(KycDocumentType.NIC, "id-123", "Customer"),
+			image, null, null,
+		)
+		assertFailsWith<ForbiddenException> { service.startReview(submitted.id, agent) }
+		assertFailsWith<ForbiddenException> { service.decide(submitted.id, reviewer, true, null, false) }
+		assertEquals(true, service.startReview(submitted.id, reviewer).canReview)
+		assertEquals(false, service.startReview(submitted.id, other).canReview)
+		assertEquals(reviewer.id, service.pendingQueueSnapshot().single().assigneeId)
+		assertEquals(reviewer.fullName, service.pendingQueueSnapshot().single().assigneeName)
+		assertFailsWith<ForbiddenException> { service.decide(submitted.id, other, true, null, false) }
+		assertFailsWith<ForbiddenException> { service.decide(submitted.id, agent, true, null, false) }
+		assertEquals(KycStatus.VERIFIED, service.decide(submitted.id, reviewer, true, null, false).status)
+	}
+
+	@Test
+	fun `review endpoints retain the first assignment and enforce reviewer roles`() {
+		val customer = customer()
+		val reviewer = staff()
+		val other = users.save(User(email = "other-kyc@example.com", fullName = "Other", role = Role.MANAGER.code))
+		val agent = users.save(User(email = "agent-kyc@example.com", fullName = "Agent", role = Role.AGENT.code))
+		val verification = verifications.save(KycVerification(user = customer, documentNumber = "ID-123", fullNameOnDoc = customer.fullName))
+		val url = "/api/v1/admin/kyc/verifications/${verification.id}"
+		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
+		fun principal(user: User) = AuthenticatedUser(requireNotNull(user.id), user.email, user.role, user.fullName)
+
+		mvc.perform(post("$url/review").with(user(principal(agent)))).andExpect(status().isForbidden)
+		mvc.perform(post("$url/review").with(user(principal(customer)))).andExpect(status().isForbidden)
+		mvc.perform(post("$url/review").with(user(principal(reviewer))))
+			.andExpect(status().isOk).andExpect(jsonPath("$.canReview").value(true))
+			.andExpect(jsonPath("$.assigneeId").value(requireNotNull(reviewer.id)))
+		mvc.perform(post("$url/review").with(user(principal(other))))
+			.andExpect(status().isOk).andExpect(jsonPath("$.canReview").value(false))
+			.andExpect(jsonPath("$.assigneeId").value(requireNotNull(reviewer.id)))
+		mvc.perform(post("$url/approve").with(user(principal(other)))).andExpect(status().isForbidden)
+		mvc.perform(post("$url/approve").with(user(principal(agent)))).andExpect(status().isForbidden)
+		mvc.perform(post("$url/approve").with(user(principal(reviewer)))).andExpect(status().isOk)
 	}
 
 	private fun customer() =
 		users.save(User(email = "kyc-customer@example.com", fullName = "Customer", role = Role.CUSTOMER.code))
 
 	private fun staff() =
-		users.save(User(email = "kyc-staff@example.com", fullName = "Staff", role = Role.AGENT.code))
+		users.save(User(email = "kyc-staff@example.com", fullName = "Staff", role = Role.OFFICER.code))
 
 	private fun serviceFor(customer: User): Pair<KycService, MockMultipartFile> {
 		val storage = Mockito.mock(LocalFileStorageService::class.java)

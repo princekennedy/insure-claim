@@ -21,6 +21,10 @@ import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
+val REVIEW_TASK_STATUSES = setOf(
+	ClaimStatus.SUBMITTED, ClaimStatus.KYC_PENDING, ClaimStatus.UNDER_REVIEW, ClaimStatus.FRAUD_CHECK,
+)
+
 @Entity
 @Table(name = "claim_review_tasks")
 class ClaimReviewTask(
@@ -83,6 +87,12 @@ interface ClaimReviewTaskRepository : JpaRepository<ClaimReviewTask, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT t FROM ClaimReviewTask t WHERE t.id = :id")
 	fun findForUpdate(@Param("id") id: Long): Optional<ClaimReviewTask>
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT t FROM ClaimReviewTask t WHERE t.claim.id = :claimId")
+	fun findByClaimIdForUpdate(@Param("claimId") claimId: Long): Optional<ClaimReviewTask>
+
+	fun findByClaimId(claimId: Long): Optional<ClaimReviewTask>
 }
 
 interface ClaimReviewTaskAssignmentRepository : JpaRepository<ClaimReviewTaskAssignment, Long>

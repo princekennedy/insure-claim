@@ -63,7 +63,11 @@ data class KycVerificationResponse(
 	val hasFrontImage: Boolean,
 	val hasBackImage: Boolean,
 	val hasSelfie: Boolean,
+	val assigneeId: Long? = null,
+	val assigneeName: String? = null,
 )
+
+data class KycReviewStartResponse(val assigneeId: Long, val assigneeName: String, val canReview: Boolean)
 
 @Schema(name = "KycReviewDocumentNumber", description = "Full identity number for staff review")
 data class KycReviewDocumentNumber(val documentNumber: String)

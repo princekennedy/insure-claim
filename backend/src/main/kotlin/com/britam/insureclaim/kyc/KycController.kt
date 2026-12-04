@@ -112,6 +112,12 @@ class KycReviewController(
 			.body(kycService.reviewDocumentNumber(verificationId, reviewer))
 	}
 
+	@Operation(summary = "Start reviewing a pending submission")
+	@PostMapping("/verifications/{verificationId}/review")
+	@Auditable(action = "KYC_REVIEW_OPEN", description = "Started a KYC review", entityType = "KYC")
+	fun startReview(@PathVariable verificationId: Long): KycReviewStartResponse =
+		kycService.startReview(verificationId, accountService.requireUser(currentUser.requireId()))
+
 	@Operation(summary = "Approve a submission after manual checks")
 	@PostMapping("/verifications/{verificationId}/approve")
 @Auditable(action = "KYC_APPROVE", description = "Approved a KYC submission", entityType = "KYC")

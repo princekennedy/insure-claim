@@ -22,16 +22,10 @@ class ClaimReviewTaskService(
 	private val users: UserRepository,
 	private val claimService: ClaimService,
 ) {
-	companion object {
-		private val reviewStatuses = setOf(
-			ClaimStatus.SUBMITTED, ClaimStatus.KYC_PENDING, ClaimStatus.UNDER_REVIEW, ClaimStatus.FRAUD_CHECK,
-		)
-	}
-
 	@Transactional(readOnly = true)
 	fun list(actor: User): List<ClaimReviewTaskResponse> {
 		requireQueueRole(actor)
-		return tasks.findByClaimStatusInOrderByCreatedAtAsc(reviewStatuses).map { it.toResponse() }
+		return tasks.findByClaimStatusInOrderByCreatedAtAsc(REVIEW_TASK_STATUSES).map { it.toResponse() }
 	}
 
 	@Transactional(readOnly = true)
@@ -47,7 +41,10 @@ class ClaimReviewTaskService(
 		val task = tasks.findForUpdate(taskId).orElseThrow { NotFoundException("Task", taskId) }
 		if (task.claim.id != claimId) throw ForbiddenException("This task belongs to a different claim")
 		val claim = claimService.findAccessible(claimId, actor)
-		if (claim.status == ClaimStatus.SUBMITTED) {
+		if (claim.status in REVIEW_TASK_STATUSES && task.assignee == null) {
+			assign(task, actor, actor)
+		}
+		if (task.assignee?.id == actor.id && claim.status == ClaimStatus.SUBMITTED) {
 			claimService.transition(claim, ClaimStatus.UNDER_REVIEW, UpdateClaimStatusRequest(status = ClaimStatus.UNDER_REVIEW), actor)
 		}
 		return claimService.toDetail(claim, actor)
@@ -75,7 +72,7 @@ class ClaimReviewTaskService(
 
 	private fun taskForUpdate(taskId: Long): ClaimReviewTask {
 		val task = tasks.findForUpdate(taskId).orElseThrow { NotFoundException("Task", taskId) }
-		if (task.claim.status !in reviewStatuses) {
+		if (task.claim.status !in REVIEW_TASK_STATUSES) {
 			throw ConflictException("This claim no longer needs a review task", "TASK_NO_LONGER_ACTIVE")
 		}
 		return task

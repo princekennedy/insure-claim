@@ -77,6 +77,8 @@ class ClaimReviewTaskTest(
 		assertEquals(ClaimStatus.SUBMITTED, claimService.findAccessible(claimId, officer).status)
 		val opened = service.open(taskId, claimId, officer)
 		assertEquals(ClaimStatus.UNDER_REVIEW, opened.summary.status)
+		assertEquals(officer.id, service.list(officer).single().assigneeId)
+		assertEquals(officer.fullName, service.list(officer).single().assigneeName)
 		assertEquals(1, opened.timeline.count { it.toStatus == ClaimStatus.UNDER_REVIEW })
 		val reopened = service.open(taskId, claimId, officer)
 		assertEquals(ClaimStatus.UNDER_REVIEW, reopened.summary.status)
@@ -89,6 +91,28 @@ class ClaimReviewTaskTest(
 		}
 		assertFailsWith<ForbiddenException> { service.open(taskId, claimId + 1, officer) }
 		assertFailsWith<ForbiddenException> { service.open(taskId, claimId, task.claim.customer) }
+	}
+
+	@Test
+	fun `another reviewer can view an assigned claim but cannot change its status or evidence`() {
+		val task = reviewTask()
+		val first = user("first-reviewer", Role.OFFICER.code)
+		val second = user("second-reviewer", Role.OFFICER.code)
+		val taskId = requireNotNull(task.id)
+		val claimId = requireNotNull(task.claim.id)
+
+		service.open(taskId, claimId, first)
+		val viewed = service.open(taskId, claimId, second)
+		assertEquals(first.fullName, viewed.reviewAssignedTo)
+		assertEquals(emptyList(), viewed.nextStages)
+		assertEquals(first.id, service.list(second).single().assigneeId)
+		assertEquals(1, assignments.count())
+		assertFailsWith<ForbiddenException> {
+			claimService.transition(task.claim, ClaimStatus.REJECTED, UpdateClaimStatusRequest(status = ClaimStatus.REJECTED), second)
+		}
+		assertFailsWith<ForbiddenException> {
+			claimService.addDocument(task.claim, MockMultipartFile("file", "evidence.pdf", "application/pdf", byteArrayOf(1)), ClaimDocumentType.OTHER, second)
+		}
 	}
 
 	@Test

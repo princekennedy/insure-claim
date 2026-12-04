@@ -11,6 +11,7 @@ import com.britam.insureclaim.common.NotFoundException
 import com.britam.insureclaim.common.PageResponse
 import com.britam.insureclaim.common.ValidationException
 import com.britam.insureclaim.storage.LocalFileStorageService
+import com.britam.insureclaim.role.Role
 import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserAccountService
 import org.slf4j.LoggerFactory
@@ -107,6 +108,7 @@ class KycService(
 			this.resubmissionAllowed = false
 			this.verifiedBy = null
 			this.verifiedAt = null
+			this.reviewAssignee = null
 		}
 		val saved = kycRepository.save(verification)
 
@@ -142,9 +144,7 @@ class KycService(
 		reason: String?,
 		resubmitAllowed: Boolean,
 	): KycVerificationResponse {
-		if (!reviewer.isStaff()) {
-			throw ForbiddenException("Only insurer staff can decide a verification")
-		}
+		requireReviewer(reviewer)
 		val verification = kycRepository.findForUpdate(verificationId)
 			.orElseThrow { NotFoundException("KYC verification", verificationId) }
 		if (!verification.status.isBlocking) {
@@ -152,6 +152,9 @@ class KycService(
 				"This verification is ${verification.status.label.lowercase()} and is not awaiting review",
 				"KYC_ALREADY_SETTLED",
 			)
+		}
+		if (verification.reviewAssignee?.id != reviewer.id) {
+			throw ForbiddenException("Only the assigned reviewer can decide this verification")
 		}
 
 		val now = Instant.now()
@@ -193,7 +196,29 @@ class KycService(
 
 	@Transactional(readOnly = true)
 	fun pendingQueueSnapshot(): List<KycVerificationResponse> =
-		kycRepository.findByStatusOrderBySubmittedAtAscIdAsc(KycStatus.PENDING).map(::screenedResponse)
+		kycRepository.findByStatusOrderBySubmittedAtAscIdAsc(KycStatus.PENDING).map {
+			screenedResponse(it).copy(assigneeId = it.reviewAssignee?.id, assigneeName = it.reviewAssignee?.fullNameOrEmail())
+		}
+
+	fun startReview(verificationId: Long, reviewer: User): KycReviewStartResponse {
+		requireReviewer(reviewer)
+		val verification = kycRepository.findForUpdate(verificationId)
+			.orElseThrow { NotFoundException("KYC verification", verificationId) }
+		if (!verification.status.isBlocking) {
+			throw ConflictException("This verification is not awaiting review", "KYC_ALREADY_SETTLED")
+		}
+		val assignee = verification.reviewAssignee ?: reviewer.also {
+			verification.reviewAssignee = it
+			kycRepository.save(verification)
+		}
+		return KycReviewStartResponse(requireNotNull(assignee.id), assignee.fullNameOrEmail(), assignee.id == reviewer.id)
+	}
+
+	private fun requireReviewer(reviewer: User) {
+		if (!reviewer.isStaff() || reviewer.role == Role.AGENT.code) {
+			throw ForbiddenException("This role cannot review KYC verifications")
+		}
+	}
 
 	@Transactional(readOnly = true)
 	fun reviewDocumentNumber(verificationId: Long, reviewer: User): KycReviewDocumentNumber {

@@ -18,6 +18,7 @@ import com.britam.insureclaim.storage.LocalFileStorageService
 import com.britam.insureclaim.storage.StoredFile
 import com.britam.insureclaim.task.ClaimReviewTask
 import com.britam.insureclaim.task.ClaimReviewTaskRepository
+import com.britam.insureclaim.task.REVIEW_TASK_STATUSES
 import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserAccountService
 import com.britam.insureclaim.vehicle.Vehicle
@@ -275,6 +276,7 @@ class ClaimService(
 	fun transition(claim: Claim, target: ClaimStatus, request: UpdateClaimStatusRequest, actor: User): Claim {
 		val claim = attached(claim)
 		val from = claim.status
+		requireReviewAccess(claim, actor)
 
 		if (from == target) {
 			throw ConflictException("Claim is already ${target.isCustomerVisibleLabel}", "STATUS_UNCHANGED")
@@ -427,6 +429,7 @@ class ClaimService(
 		actor: User,
 	): ClaimDocument {
 		val claim = attached(claim)
+		requireReviewAccess(claim, actor)
 		if (file.isEmpty) {
 			throw BusinessRuleException("The uploaded file is empty", "EMPTY_FILE")
 		}
@@ -471,6 +474,7 @@ class ClaimService(
 
 	fun deleteDocument(claim: Claim, documentId: Long, actor: User): ClaimDocument {
 		val claim = attached(claim)
+		requireReviewAccess(claim, actor)
 		val document = claimDocumentRepository.findById(documentId)
 			.orElseThrow { NotFoundException("Document", documentId) }
 		if (document.claim.id != claim.id) {
@@ -488,6 +492,14 @@ class ClaimService(
 		claimRepository.save(claim)
 		fraudDetectionService.evaluate(claim)
 		return document
+	}
+
+	private fun requireReviewAccess(claim: Claim, actor: User) {
+		if (!actor.isStaff() || actor.id == null || claim.status !in REVIEW_TASK_STATUSES) return
+		val task = claimReviewTaskRepository.findByClaimIdForUpdate(requireNotNull(claim.id)).orElse(null)
+		if (task?.assignee != null && task.assignee?.id != actor.id) {
+			throw ForbiddenException("This review task is assigned to another reviewer")
+		}
 	}
 
 	// ------------------------------------------------------- tracking link ----
@@ -544,7 +556,13 @@ class ClaimService(
 		}
 
 		val repair = activeRepairJob(claim)?.let(::toRepairSummary)
-		val allowedTargets = if (actor.isStaff()) {
+		val otherAssignee = if (actor.isStaff() && claim.status in REVIEW_TASK_STATUSES) {
+			claimReviewTaskRepository.findByClaimId(requireNotNull(claim.id)).orElse(null)?.assignee
+				?.takeIf { it.id != actor.id }
+		} else null
+		val allowedTargets = if (otherAssignee != null) {
+			emptyList()
+		} else if (actor.isStaff()) {
 			ClaimStatus.allowedNextStates(claim.status)
 		} else {
 			ClaimStatus.CUSTOMER_TRANSITIONS[claim.status].orEmpty()
@@ -590,6 +608,7 @@ class ClaimService(
 				claim.status == ClaimStatus.READY_FOR_PICKUP,
 			createdAt = claim.createdAt,
 			updatedAt = claim.updatedAt,
+			reviewAssignedTo = otherAssignee?.fullNameOrEmail(),
 		)
 	}
 

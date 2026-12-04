@@ -28,7 +28,7 @@ interface KycVerificationRepository : JpaRepository<KycVerification, Long> {
 	@EntityGraph(attributePaths = ["user"])
 	fun findByStatusOrderBySubmittedAtAsc(status: KycStatus, pageable: Pageable): Page<KycVerification>
 
-	@EntityGraph(attributePaths = ["user"])
+	@EntityGraph(attributePaths = ["user", "reviewAssignee"])
 	fun findByStatusOrderBySubmittedAtAscIdAsc(status: KycStatus): List<KycVerification>
 
 	fun countByStatusOrderBySubmittedAtAsc(status: KycStatus): Long

@@ -112,6 +112,7 @@ data class ClaimDetailResponse(
 	val canSubmitFeedback: Boolean,
 	val createdAt: Instant,
 	val updatedAt: Instant,
+	val reviewAssignedTo: String? = null,
 )
 
 @Schema(name = "ClaimParty")

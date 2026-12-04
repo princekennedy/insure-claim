@@ -18,6 +18,28 @@ class MigrationDiscoveryTest {
 
 		val migrations = flyway.info().all()
 		assertEquals("feedback dimensions", migrations.single { it.version?.version == "10" }.description)
+		assertEquals("kyc review assignment", migrations.single { it.version?.version == "16" }.description)
+	}
+
+	@Test
+	fun `kyc assignment migration preserves records and clears deleted reviewers`() {
+		DriverManager.getConnection("jdbc:h2:mem:kyc-assignment-migration;DB_CLOSE_DELAY=-1", "sa", "").use { connection ->
+			connection.createStatement().use { statement ->
+				statement.execute("CREATE TABLE users (id BIGINT PRIMARY KEY)")
+				statement.execute("CREATE TABLE kyc_verifications (id BIGINT PRIMARY KEY)")
+				statement.execute("INSERT INTO users VALUES (1)")
+				statement.execute("INSERT INTO kyc_verifications VALUES (10)")
+			}
+			ScriptUtils.executeSqlScript(connection, ClassPathResource("db/migration/V16__kyc_review_assignment.sql"))
+			connection.createStatement().use { statement ->
+				statement.execute("UPDATE kyc_verifications SET review_assignee_id = 1 WHERE id = 10")
+				statement.execute("DELETE FROM users WHERE id = 1")
+				statement.executeQuery("SELECT review_assignee_id FROM kyc_verifications WHERE id = 10").use { rows ->
+					rows.next()
+					assertEquals(null, rows.getObject(1))
+				}
+			}
+		}
 	}
 
 	@Test
