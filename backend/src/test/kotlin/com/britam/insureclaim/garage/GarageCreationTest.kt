@@ -68,7 +68,7 @@ class GarageCreationTest(
 		val customer = users.save(User(email = "quote-customer@example.com", role = Role.CUSTOMER.code))
 		val officer = users.save(User(email = "quote-officer@example.com", role = Role.OFFICER.code))
 		val vehicle = vehicles.save(Vehicle(owner = customer, registrationNumber = "QUOTE-VEHICLE", make = "A", model = "B", year = 2020))
-		val policy = policies.save(Policy(policyNumber = "QUOTE-POLICY", customer = customer, vehicle = vehicle, sumInsured = BigDecimal("1000.00")))
+		val policy = policies.save(Policy(policyNumber = "QUOTE-POLICY", customer = customer, vehicle = vehicle))
 		val claim = claims.save(Claim(claimNumber = "QUOTE-CLAIM", customer = customer, vehicle = vehicle, policy = policy, status = ClaimStatus.UNDER_REVIEW))
 		val garage = garages.save(Garage(code = "GAR-QUOTE", name = "Workshop", address = "Main", city = "Colombo", contactPhone = "123"))
 		val claimId = requireNotNull(claim.id)
@@ -92,9 +92,6 @@ class GarageCreationTest(
 		}.code)
 		assertEquals("APPROVED_AMOUNT_REQUIRED", assertFailsWith<BusinessRuleException> {
 			service.assignGarage(claimId, AssignGarageRequest(garageId = garageId, quotedAmount = BigDecimal("700.00")), quotation, officer)
-		}.code)
-		assertEquals("APPROVED_AMOUNT_EXCEEDS_SUM_INSURED", assertFailsWith<BusinessRuleException> {
-			service.assignGarage(claimId, request.copy(approvedAmount = BigDecimal("1001.00")), quotation, officer)
 		}.code)
 		fun requestPart() = MockMultipartFile("request", "", "application/json",
 			"""{"garageId":$garageId,"quotedAmount":700,"approvedAmount":650}""".toByteArray())

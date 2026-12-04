@@ -362,17 +362,6 @@ class ClaimService(
 		if (amount <= java.math.BigDecimal.ZERO) {
 			throw BusinessRuleException("The approved repair amount must be greater than zero", "INVALID_APPROVED_AMOUNT")
 		}
-		val sumInsured = claim.policy.sumInsured
-			?: throw BusinessRuleException(
-				"Set the policy's sum insured before approving a claim",
-				"POLICY_SUM_INSURED_REQUIRED",
-			)
-		if (amount > sumInsured) {
-			throw BusinessRuleException(
-				"Approved amount cannot exceed the insured value $sumInsured",
-				"APPROVED_AMOUNT_EXCEEDS_SUM_INSURED",
-			)
-		}
 		claim.approvedAmount = amount
 	}
 
