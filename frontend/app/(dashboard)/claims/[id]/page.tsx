@@ -41,6 +41,7 @@ import type {
 } from '@/lib/types/claim';
 import { visibleClaimProgress, visibleClaimTimeline, visibleNextStages } from './claim-presentation';
 import { GarageAssignment } from './garage-assignment';
+import { DamagePhotoPreview } from './damage-photo-preview';
 import styles from './claim-detail.module.css';
 
 const FINAL_STATES: ClaimStatus[] = ['REJECTED', 'CLOSED', 'WITHDRAWN'];
@@ -221,6 +222,11 @@ export default function ClaimDetailPage() {
     }
   };
 
+  const openDocumentPreview = (doc: ClaimDocumentResponse) => {
+    setPreview(null);
+    setPreviewDocument(doc);
+  };
+
   if (loading) {
     return <PageLoader message="Loading claim..." />;
   }
@@ -324,6 +330,14 @@ export default function ClaimDetailPage() {
                 {documents.length > 0 ? (
                   documents.map((doc) => (
                     <div key={doc.id} className={styles.documentItem}>
+                      {doc.documentType === 'DAMAGE_PHOTO' && doc.contentType.toLowerCase().startsWith('image/') && (
+                        <DamagePhotoPreview
+                          key={`${claimId}-${doc.id}`}
+                          claimId={claimId}
+                          document={doc}
+                          onView={() => openDocumentPreview(doc)}
+                        />
+                      )}
                       <div className={styles.documentInfo}>
                         <span className={styles.documentType}>
                           {CLAIM_DOCUMENT_TYPE_LABELS[doc.documentType] || doc.documentType}
@@ -341,7 +355,7 @@ export default function ClaimDetailPage() {
                             aria-label={`View ${doc.fileName}`}
                             title={`View ${doc.fileName}`}
                             className={styles.viewButton}
-                            onClick={() => { setPreview(null); setPreviewDocument(doc); }}
+                            onClick={() => openDocumentPreview(doc)}
                           >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                               <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
@@ -359,32 +373,42 @@ export default function ClaimDetailPage() {
                           Delete
                         </button>}
                       </div>
-                      <Dialog
-                        isOpen={previewDocument !== null}
-                        onClose={() => { setPreviewDocument(null); setPreview(null); }}
-                        title={previewDocument ? `View ${previewDocument.fileName}` : 'View document'}
-                        size="lg"
-                      >
-                        {!preview && <p role="status">Loading document...</p>}
-                        {preview?.error && (
-                          <div role="alert">
-                            <p>Unable to display document: {preview.error}</p>
-                            <Button type="button" variant="secondary" size="sm" onClick={() => { setPreview(null); setPreviewAttempt((attempt) => attempt + 1); }}>Retry</Button>
-                          </div>
-                        )}
-                        {preview?.url && (
-                          <>
-                            <iframe className={styles.documentPreview} src={preview.url} title={previewDocument?.fileName ?? 'Document preview'} />
-                            <a href={preview.url} target="_blank" rel="noopener noreferrer">Open document in a new tab</a>
-                          </>
-                        )}
-                      </Dialog>
                     </div>
                   ))
                 ) : (
                   <p className={styles.noDocuments}>No documents uploaded yet</p>
                 )}
               </div>
+              <Dialog
+                isOpen={previewDocument !== null}
+                onClose={() => { setPreviewDocument(null); setPreview(null); }}
+                title={previewDocument ? `View ${previewDocument.fileName}` : 'View document'}
+                size="lg"
+              >
+                {!preview && <p role="status">Loading document...</p>}
+                {preview?.error && (
+                  <div role="alert">
+                    <p>Unable to display document: {preview.error}</p>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => { setPreview(null); setPreviewAttempt((attempt) => attempt + 1); }}>Retry</Button>
+                  </div>
+                )}
+                {preview?.url && (
+                  <>
+                    {previewDocument?.contentType.toLowerCase().startsWith('image/') ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        className={styles.photoFullPreview}
+                        src={preview.url}
+                        alt={`Damage photo: ${previewDocument.fileName}`}
+                        onError={() => setPreview({ error: 'This image format cannot be displayed by your browser.' })}
+                      />
+                    ) : (
+                      <iframe className={styles.documentPreview} src={preview.url} title={previewDocument?.fileName ?? 'Document preview'} />
+                    )}
+                    <a href={preview.url} target="_blank" rel="noopener noreferrer">Open document in a new tab</a>
+                  </>
+                )}
+              </Dialog>
 
               {!claim.reviewAssignedTo && <div className={styles.uploadSection}>
                 <Select

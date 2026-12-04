@@ -19,6 +19,7 @@ export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
   const [loadError, setLoadError] = useState('');
   const [garageId, setGarageId] = useState('');
   const [quote, setQuote] = useState('');
+  const [quotationFile, setQuotationFile] = useState<File | null>(null);
   const [approved, setApproved] = useState('');
   const [saving, setSaving] = useState(false);
   const [assigned, setAssigned] = useState(false);
@@ -42,6 +43,10 @@ export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (!quotationFile) {
+      setError('Upload the selected garage quotation before assigning a garage.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -50,7 +55,7 @@ export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
         quotedAmount: Number(quote),
         approvedAmount: Number(approved),
         warrantyDays: 90,
-      });
+      }, quotationFile);
       setAssigned(true);
       try {
         await onAssigned();
@@ -69,7 +74,7 @@ export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
       <CardHeader><CardTitle>Inspection and garage quotation</CardTitle></CardHeader>
       <CardContent>
         <div className={styles.assignmentForm}>
-          <p>Use customer photos or upload vehicle photos after an in-person inspection. Request quotations outside the system, then record the selected quotation and assign a garage.</p>
+          <p>Use customer photos or upload vehicle photos after an in-person inspection. Request quotations outside the system, then record and upload the selected quotation before assigning a garage.</p>
           {!hasPhoto && <Alert type="info">Upload at least one vehicle photo as a Damage Photo before assigning a garage.</Alert>}
           {error && <Alert type="error">{error}</Alert>}
           {loadError && <Alert type="error">Unable to load garages: {loadError}</Alert>}
@@ -90,8 +95,17 @@ export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
             />
             {!last && <Button type="button" variant="secondary" size="sm" loading={loading} onClick={() => { setLoading(true); setPage((value) => value + 1); }}>Load more garages</Button>}
             <Input label="Selected quotation" type="number" min="0.01" step="0.01" value={quote} onChange={(event) => setQuote(event.target.value)} disabled={saving || assigned} required />
+            <Input
+              label="Garage quotation file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp,image/heic"
+              hint="PDF or image, up to 10 MB."
+              onChange={(event) => setQuotationFile(event.target.files?.[0] ?? null)}
+              disabled={saving || assigned}
+              required
+            />
             <Input label="Approved repair amount" type="number" min="0.01" step="0.01" value={approved} onChange={(event) => setApproved(event.target.value)} disabled={saving || assigned} required />
-            <Button type="submit" loading={saving} disabled={!hasPhoto || loading || !!loadError || assigned || !garageId || !quote || !approved}>Assign garage</Button>
+            <Button type="submit" loading={saving} disabled={!hasPhoto || loading || !!loadError || assigned || !garageId || !quote || !quotationFile || !approved}>Assign garage</Button>
           </form>
         </div>
       </CardContent>

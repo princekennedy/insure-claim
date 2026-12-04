@@ -25,6 +25,7 @@ const tasks = compile('tasks', {
   './api': api,
   './auth': { authenticatedRequest: (fn) => fn() },
 });
+const garages = compile('garages', { './api': api });
 
 test('submits the claim and required report as authenticated multipart data', async (t) => {
   const previousWindow = globalThis.window;
@@ -50,6 +51,30 @@ test('submits the claim and required report as authenticated multipart data', as
     return Response.json({ summary: { id: 42 } }, { status: 201 });
   });
   assert.deepEqual(await claims.fileClaim(details, report), { summary: { id: 42 } });
+});
+
+test('assigns a garage with its quotation in an authenticated multipart request', async (t) => {
+  const previousWindow = globalThis.window;
+  const previousStorage = globalThis.localStorage;
+  globalThis.window = {};
+  globalThis.localStorage = { getItem: () => 'test-token' };
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+    if (previousStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = previousStorage;
+  });
+  const quotation = new File(['quote'], 'quote.pdf', { type: 'application/pdf' });
+  const details = { garageId: 8, quotedAmount: 700, approvedAmount: 650, warrantyDays: 90 };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.match(url, /\/api\/v1\/claims\/42\/garage$/);
+    assert.equal(options.method, 'PUT');
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    assert.equal(options.headers['Content-Type'], undefined);
+    assert.equal(options.body.get('request').type, 'application/json');
+    assert.deepEqual(JSON.parse(await options.body.get('request').text()), details);
+    assert.equal(options.body.get('quotation'), quotation);
+    return Response.json({ id: 3 });
+  });
+  assert.deepEqual(await garages.assignGarage(42, details, quotation), { id: 3 });
 });
 
 test('preserves the JSON content type for regular requests', async (t) => {
