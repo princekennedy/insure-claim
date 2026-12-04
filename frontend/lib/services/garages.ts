@@ -66,10 +66,14 @@ export async function getRepairJob(jobId: number): Promise<RepairJobResponse> {
 export async function assignGarage(
   claimId: number,
   data: AssignGarageRequest,
+  quotation: File,
 ): Promise<RepairJobResponse> {
+  const formData = new FormData();
+  formData.append('request', new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  formData.append('quotation', quotation);
   return request<RepairJobResponse>(`/claims/${claimId}/garage`, {
     method: 'PUT',
-    body: JSON.stringify(data),
+    body: formData,
   });
 }
 

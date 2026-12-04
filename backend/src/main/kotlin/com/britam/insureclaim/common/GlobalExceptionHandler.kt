@@ -16,6 +16,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 import java.time.Instant
 
@@ -90,6 +91,10 @@ class GlobalExceptionHandler {
 		request: HttpServletRequest,
 	): ResponseEntity<ApiErrorResponse> =
 		build(HttpStatus.BAD_REQUEST, "MISSING_PARAMETER", ex.message, request)
+
+	@ExceptionHandler(MissingServletRequestPartException::class)
+	fun handleMissingPart(ex: MissingServletRequestPartException, request: HttpServletRequest): ResponseEntity<ApiErrorResponse> =
+		build(HttpStatus.BAD_REQUEST, "MISSING_PART", "Required part '${ex.requestPartName}' is missing", request)
 
 	@ExceptionHandler(HttpRequestMethodNotSupportedException::class)
 	fun handleMethodNotAllowed(

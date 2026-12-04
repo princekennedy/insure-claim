@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.multipart.MultipartFile
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.security.SecureRandom
@@ -113,7 +114,7 @@ class GarageService(
 	}
 
 	@Transactional
-	fun assignGarage(claimId: Long, request: AssignGarageRequest, actor: User): RepairJobResponse {
+	fun assignGarage(claimId: Long, request: AssignGarageRequest, quotation: MultipartFile, actor: User): RepairJobResponse {
 		requireStaff(actor, "Only insurer staff can assign a garage")
 
 		val claim = claimRepository.findByIdWithDetails(claimId)
@@ -148,6 +149,7 @@ class GarageService(
 		val approved = request.approvedAmount?.takeIf { it > BigDecimal.ZERO }
 			?: throw BusinessRuleException("Enter an approved repair amount greater than zero", "APPROVED_AMOUNT_REQUIRED")
 		claimService.approveRepairAmount(claim, approved)
+		claimService.addDocument(claim, quotation, ClaimDocumentType.REPAIR_QUOTE, actor)
 
 		val job = RepairJob(
 			claim = claim,

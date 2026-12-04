@@ -24,6 +24,8 @@ import kotlin.test.assertTrue
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.MediaType
+import org.springframework.http.HttpMethod
+import org.springframework.mock.web.MockMultipartFile
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
@@ -32,6 +34,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
@@ -81,20 +84,31 @@ class GarageCreationTest(
 			.andExpect(jsonPath("$.summary.status").value("APPROVED"))
 		assertEquals(null, claim.approvedAmount)
 		val request = AssignGarageRequest(garageId = garageId, quotedAmount = BigDecimal("700.00"), approvedAmount = BigDecimal("650.00"))
-		assertEquals("VEHICLE_PHOTO_REQUIRED", assertFailsWith<BusinessRuleException> { service.assignGarage(claimId, request, officer) }.code)
+		val quotation = MockMultipartFile("quotation", "garage-quote.pdf", "application/pdf", "quotation".toByteArray())
+		assertEquals("VEHICLE_PHOTO_REQUIRED", assertFailsWith<BusinessRuleException> { service.assignGarage(claimId, request, quotation, officer) }.code)
 		documents.save(ClaimDocument(claim = claim, documentType = ClaimDocumentType.DAMAGE_PHOTO, contentType = "image/jpeg", fileName = "photo.jpg", sizeBytes = 1, storagePath = "photo.jpg"))
 		assertEquals("QUOTATION_REQUIRED", assertFailsWith<BusinessRuleException> {
-			service.assignGarage(claimId, AssignGarageRequest(garageId = garageId, approvedAmount = BigDecimal("650.00")), officer)
+			service.assignGarage(claimId, AssignGarageRequest(garageId = garageId, approvedAmount = BigDecimal("650.00")), quotation, officer)
 		}.code)
 		assertEquals("APPROVED_AMOUNT_REQUIRED", assertFailsWith<BusinessRuleException> {
-			service.assignGarage(claimId, AssignGarageRequest(garageId = garageId, quotedAmount = BigDecimal("700.00")), officer)
+			service.assignGarage(claimId, AssignGarageRequest(garageId = garageId, quotedAmount = BigDecimal("700.00")), quotation, officer)
 		}.code)
 		assertEquals("APPROVED_AMOUNT_EXCEEDS_SUM_INSURED", assertFailsWith<BusinessRuleException> {
-			service.assignGarage(claimId, request.copy(approvedAmount = BigDecimal("1001.00")), officer)
+			service.assignGarage(claimId, request.copy(approvedAmount = BigDecimal("1001.00")), quotation, officer)
 		}.code)
-		mvc.perform(put("/api/v1/claims/$claimId/garage").with(authentication(auth))
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("""{"garageId":$garageId,"quotedAmount":700,"approvedAmount":650}"""))
+		fun requestPart() = MockMultipartFile("request", "", "application/json",
+			"""{"garageId":$garageId,"quotedAmount":700,"approvedAmount":650}""".toByteArray())
+		mvc.perform(multipart(HttpMethod.PUT, "/api/v1/claims/$claimId/garage")
+			.file(requestPart()).with(authentication(auth)))
+			.andExpect(status().isBadRequest)
+			.andExpect(jsonPath("$.code").value("MISSING_PART"))
+		assertTrue(jobs.findByClaimId(claimId).isEmpty)
+		assertEquals("EMPTY_FILE", assertFailsWith<BusinessRuleException> {
+			service.assignGarage(claimId, request, MockMultipartFile("quotation", "empty.pdf", "application/pdf", byteArrayOf()), officer)
+		}.code)
+		assertTrue(documents.findByClaimIdOrderByUploadedAtDesc(claimId).none { it.documentType == ClaimDocumentType.REPAIR_QUOTE })
+		mvc.perform(multipart(HttpMethod.PUT, "/api/v1/claims/$claimId/garage")
+			.file(requestPart()).file(quotation).with(authentication(auth)))
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.garage.id").value(garageId))
 		val job = jobs.findByClaimId(claimId).orElseThrow()
@@ -102,6 +116,8 @@ class GarageCreationTest(
 		assertEquals(0, requireNotNull(job.approvedAmount).compareTo(BigDecimal("650.00")))
 		assertEquals(0, requireNotNull(claim.approvedAmount).compareTo(BigDecimal("650.00")))
 		assertEquals(ClaimStatus.GARAGE_ASSIGNED, claim.status)
+		val savedQuotation = documents.findByClaimIdOrderByUploadedAtDesc(claimId).single { it.documentType == ClaimDocumentType.REPAIR_QUOTE }
+		assertEquals("garage-quote.pdf", savedQuotation.fileName)
 	}
 
 	@Test
@@ -166,7 +182,7 @@ class GarageCreationTest(
 			claimNumber = "GAR-NEXT", customer = customer, vehicle = vehicle, policy = policy, status = ClaimStatus.APPROVED,
 		))
 		val error = assertFailsWith<BusinessRuleException> {
-			service.assignGarage(requireNotNull(nextClaim.id), AssignGarageRequest(garageId = garageId), staff)
+			service.assignGarage(requireNotNull(nextClaim.id), AssignGarageRequest(garageId = garageId), MockMultipartFile("quotation", "quote.pdf", "application/pdf", byteArrayOf(1)), staff)
 		}
 		assertEquals("GARAGE_NOT_ACCEPTING_WORK", error.code)
 		mvc.perform(delete("/api/v1/garages/999999").with(user("staff").roles("AGENT")))

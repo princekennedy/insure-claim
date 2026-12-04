@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -22,7 +23,9 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
 
 @Tag(name = "Garages", description = "Panel garage directory and repair progress")
 @RestController
@@ -133,14 +136,15 @@ class GarageAssignmentController(
 
 	@Operation(
 		summary = "Assign a panel garage to an approved claim",
-		description = "Creates the repair job and moves the claim to Garage assigned in one step.",
+		description = "Uploads the selected quotation, creates the repair job and moves the claim to Garage assigned in one step.",
 	)
-	@PutMapping("/{claimId}/garage")
+	@PutMapping("/{claimId}/garage", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
 	@Auditable(action = "CLAIM_GARAGE_ASSIGN", description = "Assigned a garage to a claim", entityType = "REPAIR_JOB", entityIdFromResponse = true)
 	fun assign(
 		@PathVariable claimId: Long,
-		@Valid @RequestBody request: AssignGarageRequest,
-	): RepairJobResponse = garageService.assignGarage(claimId, request, actor())
+		@Valid @RequestPart("request") request: AssignGarageRequest,
+		@RequestPart("quotation") quotation: MultipartFile,
+	): RepairJobResponse = garageService.assignGarage(claimId, request, quotation, actor())
 
 	private fun actor(): User = accountService.requireUser(currentUser.requireId())
 }
