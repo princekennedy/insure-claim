@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   PageHeader,
   Card,
@@ -14,55 +13,80 @@ import {
   EmptyState,
   Button,
   ChatbotCard,
+  Alert,
 } from '@/lib/components/ui';
 import { finishDashboardLoading, startDashboardLoading } from '@/lib/components/ui/login-progress-bar';
-import { getMeSummary, getCurrentUser } from '@/lib/services/auth';
-import { getClaims } from '@/lib/services/claims';
+import { getCurrentUser } from '@/lib/services/auth';
+import { getClaimDashboardSummary, getClaims } from '@/lib/services/claims';
+import type { ClaimDashboardSummary } from '@/lib/services/claims';
 import { formatCurrency, formatDate } from '@/lib/types/claim';
-import type { CustomerSummary, UserResponse, ClaimSummaryResponse } from '@/lib/types';
+import type { UserResponse, ClaimSummaryResponse } from '@/lib/types';
 import styles from './dashboard.module.css';
 
 const MIN_LOADING_DURATION_MS = 600;
 
 export default function DashboardPage() {
-  const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [summary, setSummary] = useState<CustomerSummary | null>(null);
+  const [summary, setSummary] = useState<ClaimDashboardSummary | null>(null);
   const [user, setUser] = useState<UserResponse | null>(null);
   const [recentClaims, setRecentClaims] = useState<ClaimSummaryResponse[]>([]);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    let active = true;
     startDashboardLoading();
 
     async function fetchData() {
       const startedAt = Date.now();
+      setLoading(true);
+      setError('');
       try {
         const [summaryData, userData, claimsData] = await Promise.all([
-          getMeSummary(),
+          getClaimDashboardSummary(),
           getCurrentUser(),
           getClaims(0, 5),
         ]);
+        if (!active) return;
         setSummary(summaryData);
         setUser(userData);
         setRecentClaims(claimsData.content);
       } catch (error) {
         console.error('Failed to load dashboard:', error);
+        if (active) setError(error instanceof Error ? error.message : 'Unable to load dashboard.');
       } finally {
         const remainingLoadingTime = MIN_LOADING_DURATION_MS - (Date.now() - startedAt);
         if (remainingLoadingTime > 0) {
           await new Promise<void>((resolve) => window.setTimeout(resolve, remainingLoadingTime));
         }
-        setLoading(false);
-        finishDashboardLoading();
+        if (active) {
+          setLoading(false);
+          finishDashboardLoading();
+        }
       }
     }
     fetchData();
 
-    return finishDashboardLoading;
-  }, []);
+    return () => {
+      active = false;
+      finishDashboardLoading();
+    };
+  }, [attempt]);
 
   if (loading) {
     return null;
+  }
+
+  if (error || !summary) {
+    return (
+      <div className={styles.page}>
+        <PageHeader title="Dashboard" />
+        <Alert type="error">{error || 'Unable to load dashboard.'}</Alert>
+        <Button type="button" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
+          Try again
+        </Button>
+      </div>
+    );
   }
 
   return (
@@ -74,25 +98,25 @@ export default function DashboardPage() {
       <div className={styles.statsGrid}>
         <StatCard
           title="Total Claims"
-          value={summary?.totalClaims ?? 0}
+          value={summary.totalClaims}
           icon={ClaimsIcon}
           color="blue"
         />
         <StatCard
           title="Open Claims"
-          value={summary?.openClaims ?? 0}
+          value={summary.openClaims}
           icon={OpenIcon}
           color="amber"
         />
         <StatCard
           title="Settled"
-          value={summary?.settledClaims ?? 0}
+          value={summary.settledClaims}
           icon={CheckIcon}
           color="green"
         />
         <StatCard
           title="Rejected"
-          value={summary?.rejectedClaims ?? 0}
+          value={summary.rejectedClaims}
           icon={CloseIcon}
           color="red"
         />
@@ -108,48 +132,16 @@ export default function DashboardPage() {
               <div className={styles.financialItem}>
                 <span className={styles.financialLabel}>Total Claimed</span>
                 <span className={styles.financialValue}>
-                  {formatCurrency(summary?.totalClaimedAmount ?? 0)}
+                  {formatCurrency(summary.totalClaimedAmount)}
                 </span>
               </div>
               <div className={styles.financialItem}>
                 <span className={styles.financialLabel}>Total Settled</span>
                 <span className={styles.financialValue}>
-                  {formatCurrency(summary?.totalSettledAmount ?? 0)}
+                  {formatCurrency(summary.totalSettledAmount)}
                 </span>
               </div>
             </div>
-            {user?.role === 'CUSTOMER' && (
-              <div className={styles.actionItems}>
-                <div className={styles.actionItem}>
-                  <span className={styles.actionLabel}>KYC Status</span>
-                  <div className={styles.actionContent}>
-                    <Badge variant={summary?.kycVerified ? 'success' : 'warning'}>
-                      {summary?.kycVerified ? 'Verified' : 'KYC Not Verified'}
-                    </Badge>
-                    {!summary?.kycVerified && (
-                      <Button variant="primary" size="sm" onClick={() => router.push('/kyc')}>
-                        Complete KYC
-                      </Button>
-                    )}
-                  </div>
-                </div>
-                <div className={styles.actionItem}>
-                  <span className={styles.actionLabel}>Active Policy</span>
-                  <div className={styles.actionContent}>
-                    {summary?.activePolicy ? (
-                      <span className={styles.policyNumber}>{summary.activePolicy.policyNumber}</span>
-                    ) : (
-                      <>
-                        <span className={styles.noPolicy}>No active policy</span>
-                        <Button variant="ghost" size="sm" onClick={() => router.push('/customers')}>
-                          View Customers
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
           </CardContent>
         </Card>
 
@@ -160,24 +152,7 @@ export default function DashboardPage() {
           <CardContent>
             {recentClaims.length === 0 ? (
               <EmptyState
-                title={
-                  user?.role === 'CUSTOMER'
-                    ? "You haven't filed any claims yet"
-                    : 'No recent claims submitted'
-                }
-                description={
-                  user?.role === 'CUSTOMER'
-                    ? 'Start by filing your first claim to get started.'
-                    : undefined
-                }
-                action={
-                  user?.role === 'CUSTOMER'
-                    ? {
-                        label: 'File your first claim',
-                        onClick: () => router.push('/claims/new'),
-                      }
-                    : undefined
-                }
+                title="No recent claims submitted"
               />
             ) : (
               <>

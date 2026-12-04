@@ -8,7 +8,16 @@ import type {
   UpdateClaimStatusRequest,
   ClaimTrackingResponse,
   PageResponse,
+  CustomerSummary,
 } from '../types';
+
+export type ClaimDashboardSummary = Pick<CustomerSummary,
+  'totalClaims' | 'openClaims' | 'settledClaims' | 'rejectedClaims' |
+  'totalClaimedAmount' | 'totalSettledAmount'>;
+
+export async function getClaimDashboardSummary(): Promise<ClaimDashboardSummary> {
+  return request<ClaimDashboardSummary>('/claims/summary');
+}
 
 export interface ClaimListFilters {
   customerId?: number;
