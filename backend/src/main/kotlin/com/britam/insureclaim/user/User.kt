@@ -48,6 +48,15 @@ class User(
 
 	@Column(name = "reset_token_expires_at")
 	var resetTokenExpiresAt: Instant? = null,
+
+	@Column(name = "email_verification_token", length = 128)
+	var emailVerificationToken: String? = null,
+
+	@Column(name = "email_verification_expires_at")
+	var emailVerificationExpiresAt: Instant? = null,
+
+	@Column(name = "email_verified_at")
+	var emailVerifiedAt: Instant? = null,
 ) : AuditableVersionedEntity() {
 	fun isLocked(now: Instant = Instant.now()): Boolean = lockedUntil?.isAfter(now) == true
 	fun isUsable(): Boolean = enabled && !isLocked()

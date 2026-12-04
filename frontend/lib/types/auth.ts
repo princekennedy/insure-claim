@@ -29,6 +29,14 @@ export interface ResetPasswordRequest {
   newPassword: string;
 }
 
+export interface VerifyEmailRequest {
+  token: string;
+}
+
+export interface ResendVerificationRequest {
+  email: string;
+}
+
 export interface TokenResponse {
   accessToken: string;
   refreshToken: string;
@@ -45,6 +53,7 @@ export interface UserResponse {
   nic: string | null;
   role: Role;
   enabled: boolean;
+  emailVerified: boolean;
   initials: string;
   lastLoginAt: string | null;
   permissions?: string[];

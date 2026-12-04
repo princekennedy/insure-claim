@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Avatar } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
-import { getCurrentUser, logout } from '../../services/auth';
+import { getCurrentUser, logout, resendVerification } from '../../services/auth';
 import { getRecentClaimActivity, type CustomerClaimActivity } from '../../services/customer-activity';
 import { formatDate } from '../../types/claim';
 import styles from './app-layout.module.css';
@@ -101,11 +101,13 @@ const navGroups = [
 export function CustomerLayout({ children }: CustomerLayoutProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [currentUser, setCurrentUser] = useState<{ fullName: string } | null>(null);
+  const [currentUser, setCurrentUser] = useState<{ fullName: string; email: string; emailVerified: boolean } | null>(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [activity, setActivity] = useState<CustomerClaimActivity[] | null>(null);
   const [activityError, setActivityError] = useState('');
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState('');
   const notificationButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -113,7 +115,11 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
     getCurrentUser()
       .then((currentUser) => {
         if (!cancelled) {
-          setCurrentUser({ fullName: currentUser.fullName });
+          setCurrentUser({
+            fullName: currentUser.fullName,
+            email: currentUser.email,
+            emailVerified: currentUser.emailVerified,
+          });
         }
       })
       .catch(() => {
@@ -156,6 +162,20 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
   const handleLogoutConfirm = () => {
     setLogoutModalOpen(false);
     void logout().catch(() => undefined).then(() => router.replace('/'));
+  };
+
+  const handleResendVerification = () => {
+    if (!currentUser) return;
+    setResendingVerification(true);
+    setVerificationNotice('');
+    resendVerification({ email: currentUser.email })
+      .then(() => setVerificationNotice('Verification email sent. Check your inbox and spam folder.'))
+      .catch((error: unknown) =>
+        setVerificationNotice(
+          error instanceof Error ? error.message : 'We could not resend the verification email. Please try again.',
+        ),
+      )
+      .finally(() => setResendingVerification(false));
   };
 
   return (
@@ -274,6 +294,22 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
             )}
           </div>
         </header>
+        {currentUser && !currentUser.emailVerified && (
+          <div className={styles.verifyBanner} role="status">
+            <span>
+              Please verify your email address. We sent a link to <strong>{currentUser.email}</strong>.
+            </span>
+            <button
+              type="button"
+              className={styles.verifyButton}
+              onClick={handleResendVerification}
+              disabled={resendingVerification}
+            >
+              {resendingVerification ? 'Sending...' : 'Resend email'}
+            </button>
+          </div>
+        )}
+        {verificationNotice && <div className={styles.verifyNotice}>{verificationNotice}</div>}
         <div className={styles.content}>{children}</div>
       </main>
 

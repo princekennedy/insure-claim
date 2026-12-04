@@ -10,7 +10,7 @@ import com.britam.insureclaim.common.ForbiddenException
 import com.britam.insureclaim.common.NotFoundException
 import com.britam.insureclaim.common.PageResponse
 import com.britam.insureclaim.common.ValidationException
-import com.britam.insureclaim.storage.LocalFileStorageService
+import com.britam.insureclaim.storage.FileStorageService
 import com.britam.insureclaim.role.Role
 import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserAccountService
@@ -31,7 +31,7 @@ class KycService(
 	private val claimRepository: ClaimRepository,
 	private val claimService: ClaimService,
 	private val accountService: UserAccountService,
-	private val storageService: LocalFileStorageService,
+	private val storageService: FileStorageService,
 ) {
 	private val log = LoggerFactory.getLogger(javaClass)
 

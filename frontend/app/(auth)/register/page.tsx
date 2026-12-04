@@ -4,7 +4,7 @@ import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Input, Button, PasswordInput, PhoneInput } from '@/lib/components/ui';
-import { register, isAuthenticated } from '@/lib/services/auth';
+import { register, resendVerification, isAuthenticated } from '@/lib/services/auth';
 import styles from './register.module.css';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -31,9 +31,14 @@ export default function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
+  const [resendError, setResendError] = useState('');
 
-  // Redirect if already logged in (middleware will handle role-based redirect)
-  if (typeof window !== 'undefined' && isAuthenticated()) {
+  // Redirect if already logged in (middleware will handle role-based redirect),
+  // unless we are showing the post-registration verification notice.
+  if (typeof window !== 'undefined' && isAuthenticated() && !success) {
     router.push('/dashboard');
     return null;
   }
@@ -94,12 +99,26 @@ export default function RegisterPage() {
 
     try {
       await register(formData);
-      // Middleware will handle role-based redirect after successful registration
-      router.push('/dashboard');
+      setSuccess(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleResend() {
+    setResending(true);
+    setResendMessage('');
+    setResendError('');
+
+    try {
+      await resendVerification({ email: formData.email });
+      setResendMessage('Verification email sent. Check your inbox and spam folder.');
+    } catch (err) {
+      setResendError(err instanceof Error ? err.message : 'We could not resend the email. Please try again.');
+    } finally {
+      setResending(false);
     }
   }
 
@@ -112,6 +131,57 @@ export default function RegisterPage() {
     }
 
     await submitRegistration();
+  }
+
+  if (success) {
+    return (
+      <div className={styles.form}>
+        <div className={styles.intro}>
+          <h1 className={styles.title}>Check your inbox</h1>
+          <p className={styles.subtitle}>
+            Your account is ready. We sent a verification link to <strong>{formData.email}</strong>.
+          </p>
+        </div>
+
+        <div className={styles.successPanel} role="status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={styles.successIcon} aria-hidden="true">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+            <path d="m9 11 3 3L22 4" />
+          </svg>
+          <p>
+            Open the link within 24 hours to verify your address. You can keep using your
+            dashboard while you wait.
+          </p>
+        </div>
+
+        {resendMessage && (
+          <div className={styles.notice} role="status">
+            {resendMessage}
+          </div>
+        )}
+
+        {resendError && (
+          <div className={styles.error} role="alert">
+            {resendError}
+          </div>
+        )}
+
+        <div className={styles.actions}>
+          <Button type="button" variant="secondary" onClick={handleResend} loading={resending}>
+            Resend email
+          </Button>
+          <Button type="button" onClick={() => router.push('/dashboard')}>
+            Go to dashboard
+          </Button>
+        </div>
+
+        <p className={styles.homeLink}>
+          <Link href="/" className={styles.link}>
+            Back to home
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   return (

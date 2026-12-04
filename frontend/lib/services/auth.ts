@@ -6,6 +6,8 @@ import type {
   ChangePasswordRequest,
   ForgotPasswordRequest,
   ResetPasswordRequest,
+  VerifyEmailRequest,
+  ResendVerificationRequest,
   TokenResponse,
   UserResponse,
   UpdateProfileRequest,
@@ -78,6 +80,20 @@ export async function forgotPassword(data: ForgotPasswordRequest): Promise<void>
 
 export async function resetPassword(data: ResetPasswordRequest): Promise<void> {
   await request('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function verifyEmail(data: VerifyEmailRequest): Promise<void> {
+  await request('/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function resendVerification(data: ResendVerificationRequest): Promise<void> {
+  await request('/auth/resend-verification', {
     method: 'POST',
     body: JSON.stringify(data),
   });
