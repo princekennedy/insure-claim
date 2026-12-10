@@ -22,6 +22,7 @@ import com.britam.insureclaim.policy.PolicyRepository
 import com.britam.insureclaim.role.Role
 import com.britam.insureclaim.security.AuthenticatedUser
 import com.britam.insureclaim.user.User
+import com.britam.insureclaim.user.UserAccountService
 import com.britam.insureclaim.user.UserRepository
 import com.britam.insureclaim.vehicle.Vehicle
 import com.britam.insureclaim.vehicle.VehicleRepository
@@ -67,6 +68,7 @@ class ClaimReviewTaskTest(
 	@Autowired private val policies: PolicyRepository,
 	@Autowired private val claims: ClaimRepository,
 	@Autowired private val claimService: ClaimService,
+	@Autowired private val accountService: UserAccountService,
 	@Autowired private val claimController: ClaimController,
 	@Autowired private val statusEvents: ClaimStatusEventRepository,
 	@Autowired private val activityController: CustomerClaimActivityController,
@@ -75,6 +77,62 @@ class ClaimReviewTaskTest(
 	@Autowired private val service: ClaimReviewTaskService,
 	@Autowired private val controller: ClaimReviewTaskController,
 ) {
+	@Test
+	fun `customer accepted claims include approved and later statuses only`() {
+		val claim = reviewTask().claim
+		val customerId = requireNotNull(claim.customer.id)
+		assertEquals(0L, accountService.customerSummary(customerId).acceptedClaims)
+
+		val statuses = listOf(
+			ClaimStatus.APPROVED, ClaimStatus.GARAGE_ASSIGNED, ClaimStatus.IN_REPAIR,
+			ClaimStatus.READY_FOR_PICKUP, ClaimStatus.SETTLED, ClaimStatus.CLOSED,
+			ClaimStatus.REJECTED, ClaimStatus.WITHDRAWN, ClaimStatus.UNDER_REVIEW,
+		)
+		statuses.forEachIndexed { index, status ->
+			claims.save(Claim(
+				claimNumber = "ACCEPTED-$index", customer = claim.customer, vehicle = claim.vehicle, policy = claim.policy,
+				status = status,
+			))
+		}
+		val other = user("accepted-other", Role.CUSTOMER.code)
+		claims.save(Claim(
+			claimNumber = "ACCEPTED-OTHER", customer = other, vehicle = claim.vehicle, policy = claim.policy,
+			status = ClaimStatus.APPROVED,
+		))
+		claims.flush()
+		assertEquals(6L, accountService.customerSummary(customerId).acceptedClaims)
+	}
+
+	@Test
+	fun `customer contribution estimates ten percent of approved amounts for their eligible claims`() {
+		val claim = reviewTask().claim
+		val customerId = requireNotNull(claim.customer.id)
+		assertEquals(BigDecimal("0.00"), accountService.customerSummary(customerId).estimatedContribution)
+
+		claim.status = ClaimStatus.APPROVED
+		claim.approvedAmount = BigDecimal("930000.00")
+		claims.flush()
+		assertEquals(BigDecimal("93000.00"), accountService.customerSummary(customerId).estimatedContribution)
+
+		claim.approvedAmount = BigDecimal("100.05")
+		claims.save(Claim(
+			claimNumber = "CONTRIBUTION-ASSIGNED", customer = claim.customer, vehicle = claim.vehicle, policy = claim.policy,
+			status = ClaimStatus.GARAGE_ASSIGNED, approvedAmount = BigDecimal("50.00"),
+		))
+		claims.save(Claim(
+			claimNumber = "CONTRIBUTION-REJECTED", customer = claim.customer, vehicle = claim.vehicle, policy = claim.policy,
+			status = ClaimStatus.REJECTED, approvedAmount = BigDecimal("999.00"),
+		))
+		val other = user("contribution-other", Role.CUSTOMER.code)
+		claims.save(Claim(
+			claimNumber = "CONTRIBUTION-OTHER", customer = other, vehicle = claim.vehicle, policy = claim.policy,
+			status = ClaimStatus.APPROVED, approvedAmount = BigDecimal("999.00"),
+		))
+		claims.flush()
+
+		assertEquals(BigDecimal("15.01"), accountService.customerSummary(customerId).estimatedContribution)
+	}
+
 	@Test
 	fun `staff dashboard summarizes all claims and rejects customer access`() {
 		val officer = user("dashboard-officer", Role.OFFICER.code)

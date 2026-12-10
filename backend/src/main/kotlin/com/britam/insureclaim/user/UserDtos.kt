@@ -216,10 +216,12 @@ data class PolicyResponse(
 data class CustomerSummary(
 	val totalClaims: Long,
 	val openClaims: Long,
+	val acceptedClaims: Long,
 	val settledClaims: Long,
 	val rejectedClaims: Long,
 	val totalClaimedAmount: BigDecimal,
 	val totalSettledAmount: BigDecimal,
+	val estimatedContribution: BigDecimal,
 	val activePolicy: PolicyResponse?,
 	val kycVerified: Boolean,
 	val unreadConcerns: Long,

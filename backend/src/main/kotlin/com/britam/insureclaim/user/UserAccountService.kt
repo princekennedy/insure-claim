@@ -18,6 +18,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 
 @Service
@@ -31,6 +32,10 @@ class UserAccountService(
 	private val supportConcernRepository: SupportConcernRepository,
 ) {
 	private val maxVehiclesPerCustomer = 10
+	private val acceptedClaimStatuses = listOf(
+		ClaimStatus.APPROVED, ClaimStatus.GARAGE_ASSIGNED, ClaimStatus.IN_REPAIR,
+		ClaimStatus.READY_FOR_PICKUP, ClaimStatus.SETTLED, ClaimStatus.CLOSED,
+	)
 
 	fun updateProfile(userId: Long, request: UpdateProfileRequest): User {
 		val user = userRepository.findById(userId).orElseThrow { NotFoundException("User", userId) }
@@ -147,10 +152,15 @@ class UserAccountService(
 		return CustomerSummary(
 			totalClaims = claimRepository.countByCustomerId(userId),
 			openClaims = claimRepository.countByCustomerIdAndStatusIn(userId, ClaimStatus.entries.filter { it.isOpen }),
+			acceptedClaims = claimRepository.countByCustomerIdAndStatusIn(userId, acceptedClaimStatuses),
 			settledClaims = claimRepository.countByCustomerIdAndStatusIn(userId, listOf(ClaimStatus.SETTLED)),
 			rejectedClaims = claimRepository.countByCustomerIdAndStatusIn(userId, listOf(ClaimStatus.REJECTED)),
 			totalClaimedAmount = claimRepository.sumEstimatedByCustomer(userId) ?: BigDecimal.ZERO,
 			totalSettledAmount = claimRepository.sumSettledByCustomer(userId, ClaimStatus.SETTLED) ?: BigDecimal.ZERO,
+			estimatedContribution = claimRepository.sumApprovedByCustomer(
+				userId,
+				acceptedClaimStatuses,
+			).multiply(BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP),
 			activePolicy = activePolicy,
 			kycVerified = kycRepository.existsByUserIdAndStatus(userId, KycStatus.VERIFIED),
 			unreadConcerns = supportConcernRepository

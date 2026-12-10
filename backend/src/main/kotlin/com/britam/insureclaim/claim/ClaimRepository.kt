@@ -85,6 +85,12 @@ interface ClaimRepository :
 		@Param("settledStatus") settledStatus: ClaimStatus,
 	): BigDecimal?
 
+	@Query("SELECT COALESCE(SUM(c.approvedAmount), 0) FROM Claim c WHERE c.customer.id = :customerId AND c.status IN :statuses")
+	fun sumApprovedByCustomer(
+		@Param("customerId") customerId: Long,
+		@Param("statuses") statuses: Collection<ClaimStatus>,
+	): BigDecimal
+
 	@Query("SELECT COALESCE(SUM(c.estimatedAmount), 0) FROM Claim c WHERE c.customer.id = :customerId AND c.estimatedAmount IS NOT NULL")
 	fun sumEstimatedByCustomer(@Param("customerId") customerId: Long): BigDecimal?
 
