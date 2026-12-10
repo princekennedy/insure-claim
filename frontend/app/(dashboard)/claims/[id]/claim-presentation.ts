@@ -19,9 +19,12 @@ export function visibleClaimProgress(status: ClaimStatus, label: string, percent
 }
 
 export function visibleClaimTimeline(timeline: ClaimTimelineEntry[]): ClaimTimelineEntry[] {
-  const visible = timeline.filter((entry) => entry.toStatus !== 'FRAUD_CHECK');
-  if (timeline.some((entry) => entry.isCurrent && entry.toStatus === 'FRAUD_CHECK') && visible.length > 0) {
-    return visible.map((entry, index) => ({ ...entry, isCurrent: index === visible.length - 1 }));
-  }
-  return visible;
+  const seen = new Set<ClaimStatus>();
+  const visible = timeline.filter((entry) => {
+    if (entry.toStatus === 'FRAUD_CHECK' || seen.has(entry.toStatus)) return false;
+    seen.add(entry.toStatus);
+    return true;
+  });
+  if (visible.length === 0) return visible;
+  return visible.map((entry, index) => ({ ...entry, isCurrent: index === visible.length - 1 }));
 }

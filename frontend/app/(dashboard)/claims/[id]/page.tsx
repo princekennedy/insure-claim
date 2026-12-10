@@ -58,6 +58,7 @@ export default function ClaimDetailPage() {
 
   const [claim, setClaim] = useState<ClaimDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [timelineOpen, setTimelineOpen] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
   const [documentLoading, setDocumentLoading] = useState(false);
   const [documentType, setDocumentType] = useState<ClaimDocumentType>('DAMAGE_PHOTO');
@@ -285,11 +286,6 @@ export default function ClaimDetailPage() {
             </CardHeader>
             <CardContent>
               <div className={styles.detailGrid}>
-                <DetailRow label="Status">
-                  <Badge variant={statusVariant(summary.status)}>
-                    {progress.label}
-                  </Badge>
-                </DetailRow>
                 <DetailRow label="Incident Type">
                   {INCIDENT_TYPE_LABELS[summary.incidentType] || summary.incidentType}
                 </DetailRow>
@@ -514,10 +510,19 @@ export default function ClaimDetailPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Timeline</CardTitle>
+              <button
+                type="button"
+                className={styles.collapseToggle}
+                onClick={() => setTimelineOpen((open) => !open)}
+                aria-expanded={timelineOpen}
+                aria-controls="claim-timeline"
+              >
+                <CardTitle>Timeline ({visibleTimeline.length})</CardTitle>
+                <span className={`${styles.collapseChevron} ${timelineOpen ? styles.collapseChevronOpen : ''}`} aria-hidden="true">▾</span>
+              </button>
             </CardHeader>
-            <CardContent>
-              <div className={styles.timeline}>
+            {timelineOpen && <CardContent>
+              <div className={styles.timeline} id="claim-timeline">
                 {visibleTimeline.length > 0 ? (
                   visibleTimeline.map((entry, index) => (
                     <div
@@ -543,7 +548,7 @@ export default function ClaimDetailPage() {
                   <p className={styles.noTimeline}>No timeline entries yet</p>
                 )}
               </div>
-            </CardContent>
+            </CardContent>}
           </Card>
 
           {repair && (

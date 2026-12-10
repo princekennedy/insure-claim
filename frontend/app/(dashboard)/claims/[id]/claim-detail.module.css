@@ -460,6 +460,30 @@
   padding: 0.5rem 0;
 }
 
+.collapseToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.collapseChevron {
+  font-size: 1.1rem;
+  transition: transform 0.2s ease;
+  transform: rotate(-90deg);
+}
+
+.collapseChevronOpen {
+  transform: rotate(0deg);
+}
+
 .timeline {
   display: flex;
   flex-direction: column;
