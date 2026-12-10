@@ -9,6 +9,7 @@ import com.britam.insureclaim.fraud.FraudDetectionService
 import com.britam.insureclaim.garage.RepairJob
 import com.britam.insureclaim.garage.RepairJobRepository
 import com.britam.insureclaim.garage.RepairJobStatus
+import com.britam.insureclaim.feedback.GarageFeedbackRepository
 import com.britam.insureclaim.kyc.KycDocumentType
 import com.britam.insureclaim.kyc.KycStatus
 import com.britam.insureclaim.kyc.KycVerificationRepository
@@ -62,6 +63,7 @@ class ClaimService(
 	private val storageService: LocalFileStorageService,
 	private val settingService: SettingService,
 	private val claimReviewTaskRepository: ClaimReviewTaskRepository,
+	private val garageFeedbackRepository: GarageFeedbackRepository,
 ) {
 
 	private val log = LoggerFactory.getLogger(javaClass)
@@ -610,9 +612,9 @@ class ClaimService(
 				emptyList()
 			},
 			kycStatus = claimKycStatus(claim),
-			canSubmitFeedback = claim.status == ClaimStatus.SETTLED ||
-				claim.status == ClaimStatus.CLOSED ||
-				claim.status == ClaimStatus.READY_FOR_PICKUP,
+			canSubmitFeedback = repair != null &&
+				(claim.status == ClaimStatus.SETTLED || claim.status == ClaimStatus.CLOSED) &&
+				!garageFeedbackRepository.existsByClaimId(claim.id ?: 0L),
 			createdAt = claim.createdAt,
 			updatedAt = claim.updatedAt,
 			reviewAssignedTo = otherAssignee?.fullNameOrEmail(),

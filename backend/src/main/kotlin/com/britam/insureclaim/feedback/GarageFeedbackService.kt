@@ -53,7 +53,7 @@ class GarageFeedbackService(
 
 		val claim = claimRepository.findByIdWithDetails(claimId)
 			.orElseThrow { NotFoundException("Claim", claimId) }
-		if (claim.customer.id != actor.id && !actor.isStaff()) {
+		if (claim.customer.id != actor.id || actor.role != Role.CUSTOMER.code) {
 			throw ForbiddenException("Only the policyholder can rate this repair")
 		}
 		if (feedbackRepository.existsByClaimId(claimId)) {

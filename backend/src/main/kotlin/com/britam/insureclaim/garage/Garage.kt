@@ -75,8 +75,8 @@ enum class RepairJobStatus {
 		}
 
 	companion object {
-		/** States a garage portal can move a job into. */
-		val GARAGE_CONTROLLED: Set<RepairJobStatus> =
+		/** Repair stages that insurer staff can record as the job progresses. */
+		val STAFF_MANAGED: Set<RepairJobStatus> =
 			setOf(ACCEPTED, IN_REPAIR, AWAITING_PARTS, QUALITY_CHECK, COMPLETED, DELIVERED)
 
 		val VALID_TRANSITIONS: Map<RepairJobStatus, Set<RepairJobStatus>> = mapOf(

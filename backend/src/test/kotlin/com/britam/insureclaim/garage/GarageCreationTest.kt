@@ -32,6 +32,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
@@ -194,5 +195,53 @@ class GarageCreationTest(
 			mvc.perform(delete("/api/v1/garages/${garage.id}").with(user("staff").roles(role)))
 				.andExpect(status().isNoContent)
 		}
+	}
+
+	@Test
+	fun `only the policyholder can rate a delivered garage repair`() {
+		val customer = users.save(User(email = "rating-customer@example.com", role = Role.CUSTOMER.code))
+		val staff = users.save(User(email = "rating-staff@example.com", role = Role.AGENT.code))
+		val vehicle = vehicles.save(Vehicle(owner = customer, registrationNumber = "RATING-VEHICLE", make = "A", model = "B", year = 2020))
+		val policy = policies.save(Policy(policyNumber = "RATING-POLICY", customer = customer, vehicle = vehicle))
+		val claim = claims.save(Claim(
+			claimNumber = "RATING-CLAIM", customer = customer, vehicle = vehicle,
+			policy = policy, status = ClaimStatus.SETTLED,
+		))
+		val garage = garages.save(Garage(code = "GAR-RATING", name = "Workshop", address = "Main", city = "Colombo", contactPhone = "123"))
+		jobs.save(RepairJob(
+			claim = claim, garage = garage, referenceCode = "RJ-RATING",
+			status = RepairJobStatus.DELIVERED,
+		))
+		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
+		fun auth(actor: User): UsernamePasswordAuthenticationToken {
+			val principal = AuthenticatedUser(requireNotNull(actor.id), actor.email, actor.role, actor.fullName)
+			return UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		}
+		val body = """{"customerServiceRating":5,"repairQualityRating":4,"recommendAgain":true}"""
+
+		mvc.perform(get("/api/v1/claims/${claim.id}").with(authentication(auth(customer))))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.canSubmitFeedback").value(true))
+		mvc.perform(post("/api/v1/claims/${claim.id}/feedback").with(authentication(auth(staff)))
+			.contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isForbidden)
+		mvc.perform(post("/api/v1/claims/${claim.id}/feedback").with(authentication(auth(customer)))
+			.contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isCreated)
+		mvc.perform(get("/api/v1/claims/${claim.id}").with(authentication(auth(customer))))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.canSubmitFeedback").value(false))
+
+		val uncollectedClaim = claims.save(Claim(
+			claimNumber = "RATING-NOT-COLLECTED", customer = customer, vehicle = vehicle,
+			policy = policy, status = ClaimStatus.READY_FOR_PICKUP,
+		))
+		jobs.save(RepairJob(
+			claim = uncollectedClaim, garage = garage, referenceCode = "RJ-NOT-COLLECTED",
+			status = RepairJobStatus.COMPLETED,
+		))
+		mvc.perform(get("/api/v1/claims/${uncollectedClaim.id}").with(authentication(auth(customer))))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.canSubmitFeedback").value(false))
 	}
 }
