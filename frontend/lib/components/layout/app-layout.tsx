@@ -8,7 +8,9 @@ import { Dialog } from '../ui/dialog';
 import { Button } from '../ui/button';
 import { getCurrentUser, logout } from '../../services/auth';
 import { getAdminKycVerifications } from '../../services/kyc';
+import { getStaffNotifications, markStaffNotificationRead } from '../../services/staff-notifications';
 import type { KycVerificationResponse } from '../../types/kyc';
+import type { StaffNotificationResponse } from '../../types/staff-notification';
 import type { Role } from '../../types/auth';
 import styles from './app-layout.module.css';
 
@@ -159,11 +161,16 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [viewerPermissions, setViewerPermissions] = useState<string[]>([]);
   const [currentUser, setCurrentUser] = useState<{ fullName: string } | null>(null);
   const [expandedSubmenu, setExpandedSubmenu] = useState<string | null>(null);
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const mobileNavigationToggleRef = useRef<HTMLButtonElement>(null);
   const notificationButtonRef = useRef<HTMLButtonElement>(null);
   const [kycNotifications, setKycNotifications] = useState<KycVerificationResponse[]>([]);
   const [kycCount, setKycCount] = useState<number | null>(null);
   const [notificationError, setNotificationError] = useState('');
+  const [staffNotifications, setStaffNotifications] = useState<StaffNotificationResponse[]>([]);
+  const [staffNotificationUnreadCount, setStaffNotificationUnreadCount] = useState(0);
+  const [staffNotificationError, setStaffNotificationError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -204,6 +211,17 @@ export function AppLayout({ children }: AppLayoutProps) {
           if (!active || currentRequest !== requestNumber) return;
           setNotificationError(error instanceof Error ? error.message : 'Unable to load KYC notifications.');
           setKycCount(null);
+        });
+      getStaffNotifications()
+        .then((result) => {
+          if (!active || currentRequest !== requestNumber) return;
+          setStaffNotifications(result.content);
+          setStaffNotificationUnreadCount(result.unreadCount);
+          setStaffNotificationError('');
+        })
+        .catch((error: unknown) => {
+          if (!active || currentRequest !== requestNumber) return;
+          setStaffNotificationError(error instanceof Error ? error.message : 'Unable to load garage feedback notifications.');
         });
     };
     refresh();
@@ -254,6 +272,36 @@ export function AppLayout({ children }: AppLayoutProps) {
     setLogoutModalOpen(false);
   };
 
+  const handleStaffNotificationClick = async (notification: StaffNotificationResponse) => {
+    try {
+      const updated = await markStaffNotificationRead(notification.id);
+      setStaffNotifications((current) =>
+        current.map((item) => item.id === updated.id ? updated : item),
+      );
+      if (notification.readAt === null) {
+        setStaffNotificationUnreadCount((count) => Math.max(0, count - 1));
+      }
+      setStaffNotificationError('');
+      setNotificationsOpen(false);
+      router.push(notification.targetUrl);
+    } catch (error) {
+      setStaffNotificationError(
+        error instanceof Error ? error.message : 'Unable to mark this notification as read.',
+      );
+    }
+  };
+
+  const handleMobileNavigationClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (
+      window.matchMedia('(max-width: 700px)').matches &&
+      event.target instanceof Element &&
+      event.target.closest('a')
+    ) {
+      setMobileNavigationOpen(false);
+      mobileNavigationToggleRef.current?.focus();
+    }
+  };
+
   return (
     <div className={styles.layout}>
       <aside className={styles.sidebar}>
@@ -264,9 +312,27 @@ export function AppLayout({ children }: AppLayoutProps) {
               <span className={styles.logoTagline}>With you every step of the way</span>
             </div>
           </Link>
+          <button
+            ref={mobileNavigationToggleRef}
+            type="button"
+            className={styles.mobileNavToggle}
+            aria-label={mobileNavigationOpen ? 'Close navigation' : 'Open navigation'}
+            aria-controls="staff-navigation"
+            aria-expanded={mobileNavigationOpen}
+            onClick={() => setMobileNavigationOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              {mobileNavigationOpen ? <path d="m6 6 12 12M18 6 6 18" /> : <path d="M4 6h16M4 12h16M4 18h16" />}
+            </svg>
+            <span>{mobileNavigationOpen ? 'Close' : 'Menu'}</span>
+          </button>
         </div>
 
-        <nav className={styles.nav}>
+        <nav
+          id="staff-navigation"
+          className={`${styles.nav} ${mobileNavigationOpen ? styles.navOpen : ''}`}
+          onClick={handleMobileNavigationClick}
+        >
           {navGroups.map((group) => (
             <div className={styles.navGroup} key={group.label}>
               <p className={styles.groupLabel}>{group.label}</p>
@@ -406,30 +472,73 @@ export function AppLayout({ children }: AppLayoutProps) {
             )}
             {viewerRole && viewerRole !== 'CUSTOMER' && (
               <div className={styles.notifications}>
-                <button ref={notificationButtonRef} type="button" className={styles.notificationButton} aria-label={kycCount == null ? 'Notifications' : `Notifications: ${kycCount} KYC reviews pending`} aria-expanded={notificationsOpen} aria-controls="kyc-notifications" onClick={() => setNotificationsOpen((open) => !open)}>
+                <button
+                  ref={notificationButtonRef}
+                  type="button"
+                  className={styles.notificationButton}
+                  aria-label={`Notifications: ${(kycCount ?? 0) + staffNotificationUnreadCount} pending`}
+                  aria-expanded={notificationsOpen}
+                  aria-controls="staff-notifications"
+                  onClick={() => setNotificationsOpen((open) => !open)}
+                >
                   <BellIcon />
-                  {kycCount != null && kycCount > 0 && <span className={styles.notificationBadge}>{kycCount > 99 ? '99+' : kycCount}</span>}
+                  {(kycCount ?? 0) + staffNotificationUnreadCount > 0 && (
+                    <span className={styles.notificationBadge}>
+                      {(kycCount ?? 0) + staffNotificationUnreadCount > 99
+                        ? '99+'
+                        : (kycCount ?? 0) + staffNotificationUnreadCount}
+                    </span>
+                  )}
                 </button>
                 {notificationsOpen && (
-                  <div className={styles.notificationPanel} id="kyc-notifications">
+                  <div className={styles.notificationPanel} id="staff-notifications">
                     <div className={styles.notificationHeader}>
-                      <strong>KYC review notifications</strong>
+                      <strong>Notifications</strong>
                       <button type="button" className={styles.notificationClose} aria-label="Close notifications" onClick={() => { setNotificationsOpen(false); notificationButtonRef.current?.focus(); }}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                           <path d="M6 6l12 12M18 6 6 18" />
                         </svg>
                       </button>
                     </div>
-                    {notificationError ? <p role="alert">Unable to load notifications: {notificationError}</p> : kycCount === null ? <p>Loading notifications...</p> : kycCount === 0 ? <p>No KYC reviews pending.</p> : (
-                      <>
-                        <ul>
-                          {kycNotifications.map((verification) => (
-                            <li key={verification.id}>{verification.fullNameOnDocument} — {verification.documentLabel} awaiting review</li>
+                    <section className={styles.notificationSection} aria-labelledby="kyc-notification-title">
+                      <h3 id="kyc-notification-title" className={styles.notificationSectionTitle}>KYC reviews</h3>
+                      {notificationError ? <p role="alert">Unable to load KYC notifications: {notificationError}</p> : kycCount === null ? <p>Loading KYC notifications...</p> : kycCount === 0 ? <p>No KYC reviews pending.</p> : (
+                        <>
+                          <ul>
+                            {kycNotifications.map((verification) => (
+                              <li key={verification.id}>{verification.fullNameOnDocument} — {verification.documentLabel} awaiting review</li>
+                            ))}
+                          </ul>
+                          <Link href="/tasks#kyc-review" onClick={() => { setNotificationsOpen(false); window.dispatchEvent(new Event('kyc-review-requested')); }}>View all {kycCount} review {kycCount === 1 ? 'task' : 'tasks'}</Link>
+                        </>
+                      )}
+                    </section>
+                    <section className={styles.notificationSection} aria-labelledby="garage-notification-title">
+                      <h3 id="garage-notification-title" className={styles.notificationSectionTitle}>Garage feedback</h3>
+                      {staffNotificationError ? (
+                        <p role="alert">Unable to load feedback notifications: {staffNotificationError}</p>
+                      ) : staffNotifications.length === 0 ? (
+                        <p>No garage feedback notifications.</p>
+                      ) : (
+                        <ul className={styles.staffNotificationList}>
+                          {staffNotifications.map((notification) => (
+                            <li key={notification.id}>
+                              <button
+                                type="button"
+                                className={`${styles.staffNotificationButton} ${notification.readAt === null ? styles.staffNotificationUnread : ''}`}
+                                onClick={() => void handleStaffNotificationClick(notification)}
+                              >
+                                <span className={styles.staffNotificationTitle}>{notification.title}</span>
+                                <span>{notification.message}</span>
+                                <time dateTime={notification.createdAt}>
+                                  {new Date(notification.createdAt).toLocaleString()}
+                                </time>
+                              </button>
+                            </li>
                           ))}
                         </ul>
-                        <Link href="/tasks#kyc-review" onClick={() => { setNotificationsOpen(false); window.dispatchEvent(new Event('kyc-review-requested')); }}>View all {kycCount} review {kycCount === 1 ? 'task' : 'tasks'}</Link>
-                      </>
-                    )}
+                      )}
+                    </section>
                   </div>
                 )}
               </div>

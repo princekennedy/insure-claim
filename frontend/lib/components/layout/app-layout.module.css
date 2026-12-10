@@ -25,6 +25,19 @@
   background-color: var(--theme-surface-muted);
 }
 
+.mobileNavToggle {
+  display: none;
+}
+
+:global(html[data-theme='dark']) .mobileNavToggle {
+  border-color: #93c5fd;
+  color: #93c5fd;
+}
+
+:global(html[data-theme='dark']) .mobileNavToggle:focus-visible {
+  outline-color: #93c5fd;
+}
+
 :global(html[data-theme='dark']) .sidebarHeader {
   border-bottom-color: var(--theme-border);
   background-color: var(--theme-surface);
@@ -394,7 +407,7 @@
   right: 0;
   top: 100%;
   z-index: 50;
-  width: min(22rem, 90vw);
+  width: min(25rem, 90vw);
   padding: 1rem;
   border: 1px solid var(--theme-border);
   border-radius: 0.5rem;
@@ -402,6 +415,65 @@
   color: var(--theme-text-primary);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
   font-size: 0.875rem;
+}
+
+.notificationSection {
+  margin-top: 0.875rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--theme-border);
+}
+
+.notificationSectionTitle {
+  margin: 0 0 0.5rem;
+  color: var(--theme-text-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.staffNotificationList {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 18rem;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0;
+}
+
+.staffNotificationButton {
+  display: grid;
+  width: 100%;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--theme-border);
+  border-radius: 0.5rem;
+  background: var(--theme-surface);
+  color: var(--theme-text-muted);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.staffNotificationButton:hover {
+  background: var(--theme-surface-muted);
+}
+
+.staffNotificationButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.staffNotificationUnread {
+  border-left: 3px solid #2563eb;
+}
+
+.staffNotificationTitle {
+  color: var(--theme-text-primary);
+  font-weight: 650;
+}
+
+.staffNotificationButton time {
+  color: var(--theme-text-subtle);
+  font-size: 0.75rem;
 }
 
 .notificationHeader {
@@ -446,6 +518,10 @@
 
 .notificationPanel ul {
   padding-left: 1.25rem;
+}
+
+.notificationPanel .staffNotificationList {
+  padding: 0;
 }
 
 .notificationPanel li + li {
@@ -545,7 +621,46 @@
   }
 
   .sidebarHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     padding: 0.75rem 1rem;
+  }
+
+  .mobileNavToggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.375rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #2563eb;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: #2563eb;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mobileNavToggle:hover {
+    background: #eff6ff;
+  }
+
+  .mobileNavToggle:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  :global(html[data-theme='dark']) .mobileNavToggle:hover {
+    background: #172b42;
+  }
+
+  .mobileNavToggle svg {
+    width: 1.125rem;
+    height: 1.125rem;
   }
 
   .logoText {
@@ -558,29 +673,42 @@
 
   .nav {
     flex: 0 0 auto;
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 0.5rem 0.75rem 0.75rem;
-    overflow-x: auto;
-    overflow-y: hidden;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    max-height: 65vh;
+    padding: 0.75rem;
+    overflow-x: hidden;
+    overflow-y: auto;
     border-bottom: 1px solid rgba(255, 255, 255, 0.2);
   }
 
+  .navOpen {
+    display: flex;
+  }
+
   .navGroup {
-    min-width: max-content;
+    width: 100%;
+    min-width: 0;
+    padding-bottom: 0.5rem;
+  }
+
+  .navGroup:not(:last-child) {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
   }
 
   .groupLabel {
+    margin-bottom: 0.25rem;
     padding: 0 0.625rem;
-    white-space: nowrap;
   }
 
   .navItem {
+    width: 100%;
     min-height: 2.375rem;
     padding: 0.5rem 0.625rem;
     font-size: 0.8125rem;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .subNav {

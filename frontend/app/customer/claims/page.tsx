@@ -15,7 +15,6 @@ import { ClaimSubmissionForm } from '@/lib/components/claims/claim-submission-fo
 import { getMyClaims } from '@/lib/services/claims';
 import {
   CLAIM_STATUS_LABELS,
-  CLAIM_STATUS_PROGRESS,
   formatCurrency,
   formatDate,
   INCIDENT_TYPE_LABELS,
@@ -25,34 +24,25 @@ import styles from './claims.module.css';
 
 const PAGE_SIZE = 20;
 
-type CustomerClaimStatus = Exclude<
-  ClaimStatus,
-  'GARAGE_ASSIGNED' | 'IN_REPAIR' | 'READY_FOR_PICKUP'
->;
+type CustomerClaimStatus = Exclude<ClaimStatus, 'FRAUD_CHECK'>;
 
 const CUSTOMER_CLAIM_STATUSES: CustomerClaimStatus[] = [
   'DRAFT',
   'SUBMITTED',
   'KYC_PENDING',
   'UNDER_REVIEW',
+  'GARAGE_ASSIGNED',
+  'IN_REPAIR',
+  'READY_FOR_PICKUP',
   'APPROVED',
   'REJECTED',
+  'SETTLED',
+  'CLOSED',
+  'WITHDRAWN',
 ];
 
-function customerClaimStatus(status: ClaimStatus): CustomerClaimStatus {
-  if (
-    status === 'GARAGE_ASSIGNED' ||
-    status === 'IN_REPAIR' ||
-    status === 'READY_FOR_PICKUP'
-  ) {
-    return 'APPROVED';
-  }
-
-  return status;
-}
-
 function statusVariant(status: ClaimStatus): 'success' | 'danger' | 'info' {
-  if (status === 'SETTLED' || status === 'CLOSED') return 'success';
+  if (status === 'GARAGE_ASSIGNED' || status === 'SETTLED' || status === 'CLOSED') return 'success';
   if (status === 'REJECTED' || status === 'WITHDRAWN') return 'danger';
   return 'info';
 }
@@ -85,9 +75,7 @@ export default function CustomerClaimsPage() {
       try {
         const response = await getMyClaims(page, PAGE_SIZE, {
           query: query || undefined,
-          status: status === 'APPROVED'
-            ? ['APPROVED', 'GARAGE_ASSIGNED', 'IN_REPAIR', 'READY_FOR_PICKUP']
-            : status || undefined,
+          status: status || undefined,
         });
 
         if (cancelled) return;
@@ -227,8 +215,7 @@ export default function CustomerClaimsPage() {
           </div>
           <div className={styles.claimList}>
             {claims.map((claim) => {
-              const displayStatus = customerClaimStatus(claim.status);
-              const progress = CLAIM_STATUS_PROGRESS[displayStatus];
+              const progress = claim.progressPercent;
 
               return (
                 <article className={styles.claimRow} key={claim.id}>
@@ -248,14 +235,26 @@ export default function CustomerClaimsPage() {
                     <span>{progress}%</span>
                   </div>
                   <div className={styles.statusCell}>
-                    <Badge variant={statusVariant(displayStatus)}>
-                      {CLAIM_STATUS_LABELS[displayStatus]}
+                    <Badge variant={statusVariant(claim.status)}>
+                      {CLAIM_STATUS_LABELS[claim.status]}
                     </Badge>
                     {claim.approvedAmount !== null && claim.approvedAmount !== undefined && (
                       <span className={styles.amount}>
                         {formatCurrency(claim.approvedAmount)} approved
                       </span>
                     )}
+                    {claim.garageName
+                      && (claim.status === 'GARAGE_ASSIGNED' || claim.status === 'SETTLED' || claim.status === 'CLOSED')
+                      && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => router.push(`/customer/feedback?claimId=${claim.id}`)}
+                        >
+                          Rate garage
+                        </Button>
+                      )}
                   </div>
                 </article>
               );

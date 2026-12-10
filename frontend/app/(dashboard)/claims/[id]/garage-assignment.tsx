@@ -3,8 +3,22 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from '@/lib/components/ui';
 import { assignGarage, getGarages } from '@/lib/services/garages';
+import { formatPremiumInput } from '@/lib/premium-amount';
 import type { GarageResponse } from '@/lib/types/garage';
 import styles from './claim-detail.module.css';
+
+function updateAmount(event: React.ChangeEvent<HTMLInputElement>, setAmount: (value: string) => void) {
+  const input = event.currentTarget;
+  const { raw, formatted, cursor } = formatPremiumInput(input.value, input.selectionStart ?? input.value.length);
+  input.value = formatted;
+  input.setSelectionRange(cursor, cursor);
+  setAmount(raw);
+}
+
+function isValidAmount(value: string): boolean {
+  const amount = Number(value);
+  return /^\d*(?:\.\d{0,2})?$/.test(value) && Number.isFinite(amount) && amount >= 0.01;
+}
 
 export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
   claimId: number;
@@ -45,6 +59,14 @@ export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
     event.preventDefault();
     if (!quotationFile) {
       setError('Upload the selected garage quotation before assigning a garage.');
+      return;
+    }
+    if (!isValidAmount(quote)) {
+      setError('Enter a quotation greater than zero with at most two decimal places.');
+      return;
+    }
+    if (!isValidAmount(approved)) {
+      setError('Enter an approved repair amount greater than zero with at most two decimal places.');
       return;
     }
     setSaving(true);
@@ -94,17 +116,36 @@ export function GarageAssignment({ claimId, hasPhoto, onAssigned }: {
               required
             />
             {!last && <Button type="button" variant="secondary" size="sm" loading={loading} onClick={() => { setLoading(true); setPage((value) => value + 1); }}>Load more garages</Button>}
-            <Input label="Selected quotation" type="number" min="0.01" step="0.01" value={quote} onChange={(event) => setQuote(event.target.value)} disabled={saving || assigned} required />
+            <Input
+              label="Selected quotation"
+              type="text"
+              inputMode="decimal"
+              aria-required="true"
+              value={formatPremiumInput(quote, 0).formatted}
+              onChange={(event) => updateAmount(event, setQuote)}
+              disabled={saving || assigned}
+              required
+            />
             <Input
               label="Garage quotation file"
               type="file"
+              className={styles.quotationFile}
               accept="application/pdf,image/jpeg,image/png,image/webp,image/heic"
               hint="PDF or image, up to 10 MB."
               onChange={(event) => setQuotationFile(event.target.files?.[0] ?? null)}
               disabled={saving || assigned}
               required
             />
-            <Input label="Approved repair amount" type="number" min="0.01" step="0.01" value={approved} onChange={(event) => setApproved(event.target.value)} disabled={saving || assigned} required />
+            <Input
+              label="Approved repair amount"
+              type="text"
+              inputMode="decimal"
+              aria-required="true"
+              value={formatPremiumInput(approved, 0).formatted}
+              onChange={(event) => updateAmount(event, setApproved)}
+              disabled={saving || assigned}
+              required
+            />
             <Button type="submit" loading={saving} disabled={!hasPhoto || loading || !!loadError || assigned || !garageId || !quote || !quotationFile || !approved}>Assign garage</Button>
           </form>
         </div>

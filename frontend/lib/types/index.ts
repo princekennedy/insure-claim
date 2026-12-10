@@ -9,4 +9,5 @@ export * from './customer-summary';
 export * from './admin';
 export * from './settings';
 export * from './chat';
+export * from './staff-notification';
 // Feedback types are defined here to avoid conflicts

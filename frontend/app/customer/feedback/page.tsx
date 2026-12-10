@@ -30,7 +30,11 @@ export default function CustomerFeedbackPage() {
   const [claims, setClaims] = useState<FeedbackClaim[]>([]);
   const [claimsLoading, setClaimsLoading] = useState(true);
   const [claimsError, setClaimsError] = useState('');
-  const [selectedClaimId, setSelectedClaimId] = useState('');
+  const [selectedClaimId, setSelectedClaimId] = useState(() =>
+    typeof window === 'undefined'
+      ? ''
+      : new URLSearchParams(window.location.search).get('claimId') ?? '',
+  );
   const [customerServiceRating, setCustomerServiceRating] = useState(0);
   const [repairQualityRating, setRepairQualityRating] = useState(0);
   const [comments, setComments] = useState('');
@@ -84,7 +88,7 @@ export default function CustomerFeedbackPage() {
         if (!cancelled) setClaims(details.filter((claim): claim is FeedbackClaim => claim !== null));
       } catch (error) {
         if (!cancelled) {
-          setClaimsError(error instanceof Error ? error.message : 'We couldn’t check your completed repairs.');
+          setClaimsError(error instanceof Error ? error.message : 'We couldn’t check your garage assignments.');
         }
       } finally {
         if (!cancelled) setClaimsLoading(false);
@@ -104,7 +108,7 @@ export default function CustomerFeedbackPage() {
   );
   const selectedClaim =
     availableClaims.find((claim) => String(claim.summary.id) === selectedClaimId) ??
-    availableClaims[0];
+    (selectedClaimId ? undefined : availableClaims[0]);
 
   async function loadMoreFeedback() {
     const nextPage = feedbackPage + 1;
@@ -144,7 +148,7 @@ export default function CustomerFeedbackPage() {
     setSuccessMessage('');
 
     if (!selectedClaim) {
-      setFormError('Choose a completed repair before sending your feedback.');
+      setFormError('Choose an assigned garage before sending your feedback.');
       return;
     }
     if (customerServiceRating < 1 || customerServiceRating > 5) {
@@ -185,7 +189,7 @@ export default function CustomerFeedbackPage() {
     <main className={styles.page}>
       <PageHeader
         title="Your experience matters"
-        description="A few honest words help us make every claim and repair journey better."
+        description="A few honest words help us make every claim experience better."
       />
 
       <div className={styles.content}>
@@ -193,13 +197,13 @@ export default function CustomerFeedbackPage() {
           <div className={styles.sectionHeading}>
             <span className={styles.eyebrow}>A moment to reflect</span>
             <h2 id="feedback-form-title">How did it go?</h2>
-            <p>Your feedback is connected to a repair you’ve completed.</p>
+            <p>Once your repairs are complete, rate the garage here to finish your claim journey.</p>
           </div>
 
           <Card className={styles.formCard} padding="none">
             <form className={styles.form} onSubmit={handleSubmit}>
               {claimsLoading ? (
-                <p className={styles.loadingNote} role="status">Checking your completed repairs…</p>
+                <p className={styles.loadingNote} role="status">Checking your garage assignments…</p>
               ) : claimsError ? (
                 <div className={styles.inlineError} role="alert">
                   <span>{claimsError}</span>
@@ -210,6 +214,11 @@ export default function CustomerFeedbackPage() {
               ) : availableClaims.length > 0 ? (
                 <div className={styles.field}>
                   <label className={styles.label} htmlFor="feedback-claim">Repair experience</label>
+                  {selectedClaimId && !selectedClaim && (
+                    <p className={styles.fieldHint} role="status">
+                      This garage is not available for rating right now. It may not have been assigned yet or may already have been rated.
+                    </p>
+                  )}
                   <select
                     className={styles.select}
                     id="feedback-claim"
@@ -217,6 +226,7 @@ export default function CustomerFeedbackPage() {
                     onChange={(event) => setSelectedClaimId(event.target.value)}
                     required
                   >
+                    <option value="" disabled>Choose an assigned garage</option>
                     {availableClaims.map(({ summary, detail }) => (
                       <option key={summary.id} value={summary.id}>
                         {summary.claimNumber} · {detail.repair?.garageName ?? summary.garageName}
@@ -234,11 +244,11 @@ export default function CustomerFeedbackPage() {
                 <div className={styles.noRepairs} role="status">
                   <span className={styles.noRepairsMark} aria-hidden="true">✓</span>
                   <div>
-                    <strong>{claims.length > 0 ? 'You’ve shared feedback on every repair currently available to review' : 'No completed repairs to review yet'}</strong>
+                    <strong>{claims.length > 0 ? 'You’ve shared feedback on every garage currently available to review' : 'No garage assignments to review yet'}</strong>
                     <p>
                       {claims.length > 0
-                        ? 'If you’ve just finished a repair, it may take a little while to become available here.'
-                        : 'Once a repair is complete, you can tell us how the experience felt.'}
+                        ? 'If you’ve just completed your garage work, it may take a little while to become available here.'
+                        : 'Once your repairs are complete, you can tell us how the garage experience felt.'}
                     </p>
                   </div>
                 </div>
@@ -272,7 +282,7 @@ export default function CustomerFeedbackPage() {
 
               <fieldset className={styles.ratingField} disabled={!selectedClaim || submitting}>
                 <legend className={styles.label}>Repair quality <span aria-hidden="true">*</span></legend>
-                <p className={styles.ratingPrompt}>How satisfied are you with the completed repair?</p>
+                <p className={styles.ratingPrompt}>How satisfied are you with the repair work?</p>
                 <div className={styles.ratingControl} role="radiogroup" aria-label="Repair quality rating, from 1 to 5 stars" aria-required="true">
                   {[1, 2, 3, 4, 5].map((value) => (
                     <button

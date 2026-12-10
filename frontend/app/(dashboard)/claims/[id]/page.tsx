@@ -44,10 +44,10 @@ import { GarageAssignment } from './garage-assignment';
 import { DamagePhotoPreview } from './damage-photo-preview';
 import styles from './claim-detail.module.css';
 
-const FINAL_STATES: ClaimStatus[] = ['REJECTED', 'CLOSED', 'WITHDRAWN'];
+const FINAL_STATES: ClaimStatus[] = ['GARAGE_ASSIGNED', 'REJECTED', 'CLOSED', 'WITHDRAWN'];
 
 function statusVariant(status: ClaimStatus): 'success' | 'danger' | 'info' {
-  if (status === 'SETTLED' || status === 'CLOSED') return 'success';
+  if (status === 'GARAGE_ASSIGNED' || status === 'SETTLED' || status === 'CLOSED') return 'success';
   if (status === 'REJECTED' || status === 'WITHDRAWN') return 'danger';
   return 'info';
 }
@@ -240,7 +240,7 @@ export default function ClaimDetailPage() {
     );
   }
 
-  const { summary, timeline, documents, nextStages, repair, fraudAlerts, canSubmitFeedback } = claim;
+  const { summary, timeline, documents, nextStages, repair, fraudAlerts } = claim;
   const stages = visibleNextStages(nextStages);
   const progress = visibleClaimProgress(summary.status, summary.statusLabel, summary.progressPercent);
   const visibleTimeline = visibleClaimTimeline(timeline);
@@ -259,7 +259,14 @@ export default function ClaimDetailPage() {
 
       <PageHeader
         title={summary.claimNumber}
-        description={`${INCIDENT_TYPE_LABELS[summary.incidentType] || summary.incidentType} · ${formatDateTime(summary.submittedAt)}`}
+        description={`${INCIDENT_TYPE_LABELS[summary.incidentType] || summary.incidentType} · Incident ${claim.incidentLocalDate} · Submitted ${formatDateTime(summary.submittedAt)}`}
+        className={styles.pageHeader}
+        actions={
+          <div className={styles.headerStatus} aria-label={`Current status: ${progress.label}`}>
+            <span className={styles.headerStatusLabel}>Current status</span>
+            <Badge variant={statusVariant(summary.status)}>{progress.label}</Badge>
+          </div>
+        }
       />
 
       <div className={styles.grid}>
@@ -272,7 +279,7 @@ export default function ClaimDetailPage() {
             />
           )}
 
-          <Card>
+          <Card className={styles.detailCard}>
             <CardHeader>
               <CardTitle>Claim Details</CardTitle>
             </CardHeader>
@@ -293,7 +300,7 @@ export default function ClaimDetailPage() {
                   <DetailRow label="Location">{claim.incidentLocation}</DetailRow>
                 )}
                 {claim.description && (
-                  <DetailRow label="Description">{claim.description}</DetailRow>
+                  <DetailRow className={styles.descriptionRow} label="Description">{claim.description}</DetailRow>
                 )}
                 <DetailRow label="Policy Number">{summary.policyNumber}</DetailRow>
                 <DetailRow label="Vehicle">{summary.vehicleLabel}</DetailRow>
@@ -321,7 +328,7 @@ export default function ClaimDetailPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={styles.detailCard}>
             <CardHeader>
               <CardTitle>Documents</CardTitle>
             </CardHeader>
@@ -444,6 +451,51 @@ export default function ClaimDetailPage() {
         </div>
 
         <div className={styles.sideColumn}>
+          {stages.length > 0 && !FINAL_STATES.includes(summary.status) && (
+            <Card className={styles.statusCard}>
+              <CardHeader className={styles.statusHeader}>
+                <span className={styles.statusEyebrow}>Claim workflow</span>
+                <CardTitle>Update Status</CardTitle>
+              </CardHeader>
+              <CardContent className={styles.statusContent}>
+                <div className={styles.statusContext}>
+                  <span className={styles.statusContextLabel}>Current stage</span>
+                  <span className={styles.statusCurrent}>{progress.label}</span>
+                </div>
+                <p className={styles.statusGuidance}>
+                  Choose the next available stage for this claim.
+                </p>
+                <form onSubmit={handleStatusUpdate} className={styles.statusForm}>
+                  <Select
+                    label="Move claim to"
+                    options={stages.map((stage) => ({
+                      value: stage.status,
+                      label: stage.label,
+                    }))}
+                    value={targetStatus}
+                    onChange={(e) => setTargetStatus(e.target.value)}
+                    placeholder="Select next stage"
+                  />
+                  {targetStatus === 'REJECTED' && (
+                    <div className={styles.rejectionField}>
+                      <Input
+                        label="Rejection reason"
+                        type="text"
+                        value={rejectionReason}
+                        onChange={(e) => setRejectionReason(e.target.value)}
+                        required
+                      />
+                      <p className={styles.rejectionHint}>Required before this claim can be rejected.</p>
+                    </div>
+                  )}
+                  <Button type="submit" fullWidth loading={statusLoading} disabled={!targetStatus || (targetStatus === 'REJECTED' && !rejectionReason.trim())}>
+                    Update Status
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Claim Progress</CardTitle>
@@ -459,40 +511,6 @@ export default function ClaimDetailPage() {
               </div>
             </CardContent>
           </Card>
-
-          {stages.length > 0 && !FINAL_STATES.includes(summary.status) && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Update Status</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleStatusUpdate} className={styles.statusForm}>
-                  <Select
-                    label="Next Stage"
-                    options={stages.map((stage) => ({
-                      value: stage.status,
-                      label: stage.label,
-                    }))}
-                    value={targetStatus}
-                    onChange={(e) => setTargetStatus(e.target.value)}
-                    placeholder="Select next stage"
-                  />
-                  {targetStatus === 'REJECTED' && (
-                    <Input
-                      label="Rejection reason"
-                      type="text"
-                      value={rejectionReason}
-                      onChange={(e) => setRejectionReason(e.target.value)}
-                      required
-                    />
-                  )}
-                  <Button type="submit" fullWidth loading={statusLoading} disabled={!targetStatus || (targetStatus === 'REJECTED' && !rejectionReason.trim())}>
-                    Update Status
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-          )}
 
           <Card>
             <CardHeader>
@@ -531,15 +549,23 @@ export default function ClaimDetailPage() {
           {repair && (
             <Card>
               <CardHeader>
-                <CardTitle>Repair Job</CardTitle>
+                <CardTitle>{summary.status === 'GARAGE_ASSIGNED' ? 'Assigned Garage' : 'Repair Job'}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className={styles.repairInfo}>
                   <div className={styles.repairHeader}>
-                    <span className={styles.repairCode}>{repair.referenceCode}</span>
-                    <Badge variant="info">{repair.statusLabel}</Badge>
+                    {summary.status === 'GARAGE_ASSIGNED' ? (
+                      <Badge variant="success">Assignment complete</Badge>
+                    ) : (
+                      <>
+                        <span className={styles.repairCode}>{repair.referenceCode}</span>
+                        <Badge variant="info">{repair.statusLabel}</Badge>
+                      </>
+                    )}
                   </div>
-                  <ProgressBar value={repair.progressPercent} size="sm" showPercentage />
+                  {summary.status !== 'GARAGE_ASSIGNED' && (
+                    <ProgressBar value={repair.progressPercent} size="sm" showPercentage />
+                  )}
                   <div className={styles.repairDetails}>
                     <p><strong>Garage:</strong> {repair.garageName}</p>
                     <p><strong>Phone:</strong> {repair.garagePhone}</p>
@@ -547,28 +573,17 @@ export default function ClaimDetailPage() {
                     {repair.quotedAmount !== null && repair.quotedAmount !== undefined && (
                       <p><strong>Quoted:</strong> {formatCurrency(repair.quotedAmount)}</p>
                     )}
-                    {repair.finalAmount !== null && repair.finalAmount !== undefined && (
+                    {summary.status !== 'GARAGE_ASSIGNED' && repair.finalAmount !== null && repair.finalAmount !== undefined && (
                       <p><strong>Final:</strong> {formatCurrency(repair.finalAmount)}</p>
                     )}
                     {repair.notes && <p><strong>Notes:</strong> {repair.notes}</p>}
+                    {summary.status === 'GARAGE_ASSIGNED' && (
+                      <p className={styles.feedbackNote}>
+                        Repair work is coordinated directly with the garage. No further claim status updates are needed; the customer can rate the work when it is complete.
+                      </p>
+                    )}
                   </div>
                 </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {canSubmitFeedback && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Submit Feedback</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className={styles.feedbackNote}>
-                  {claim.repair?.garageName
-                    ? `Rate your experience with ${claim.repair.garageName}`
-                    : 'Rate your repair experience'}
-                </p>
-                <Button fullWidth>Rate This Garage</Button>
               </CardContent>
             </Card>
           )}
@@ -609,9 +624,9 @@ export default function ClaimDetailPage() {
   );
 }
 
-function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+function DetailRow({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={styles.detailRow}>
+    <div className={`${styles.detailRow} ${className}`}>
       <span className={styles.detailLabel}>{label}</span>
       <span className={styles.detailValue}>{children}</span>
     </div>

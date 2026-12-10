@@ -186,7 +186,7 @@ export default function CustomerDashboardPage() {
                       <div className={styles.claimStatus}>
                         <Badge
                           variant={
-                            claim.status === 'SETTLED' || claim.status === 'CLOSED'
+                            claim.status === 'GARAGE_ASSIGNED' || claim.status === 'SETTLED' || claim.status === 'CLOSED'
                               ? 'success'
                               : claim.status === 'REJECTED' || claim.status === 'WITHDRAWN'
                                 ? 'danger'
