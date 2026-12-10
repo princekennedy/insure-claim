@@ -220,6 +220,7 @@ data class CustomerSummary(
 	val settledClaims: Long,
 	val rejectedClaims: Long,
 	val totalClaimedAmount: BigDecimal,
+	val totalApprovedAmount: BigDecimal,
 	val totalSettledAmount: BigDecimal,
 	val estimatedContribution: BigDecimal,
 	val activePolicy: PolicyResponse?,

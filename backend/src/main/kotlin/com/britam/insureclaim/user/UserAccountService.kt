@@ -148,6 +148,7 @@ class UserAccountService(
 		val activePolicy = policyRepository.findByCustomerIdWithVehicle(userId)
 			.firstOrNull { PolicyStatus.effective(it.status, it.endDate, today) == PolicyStatus.ACTIVE }
 			?.let(PolicyResponse::from)
+		val totalApprovedAmount = claimRepository.sumApprovedByCustomer(userId, acceptedClaimStatuses)
 
 		return CustomerSummary(
 			totalClaims = claimRepository.countByCustomerId(userId),
@@ -156,11 +157,9 @@ class UserAccountService(
 			settledClaims = claimRepository.countByCustomerIdAndStatusIn(userId, listOf(ClaimStatus.SETTLED)),
 			rejectedClaims = claimRepository.countByCustomerIdAndStatusIn(userId, listOf(ClaimStatus.REJECTED)),
 			totalClaimedAmount = claimRepository.sumEstimatedByCustomer(userId) ?: BigDecimal.ZERO,
+			totalApprovedAmount = totalApprovedAmount,
 			totalSettledAmount = claimRepository.sumSettledByCustomer(userId, ClaimStatus.SETTLED) ?: BigDecimal.ZERO,
-			estimatedContribution = claimRepository.sumApprovedByCustomer(
-				userId,
-				acceptedClaimStatuses,
-			).multiply(BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP),
+			estimatedContribution = totalApprovedAmount.multiply(BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP),
 			activePolicy = activePolicy,
 			kycVerified = kycRepository.existsByUserIdAndStatus(userId, KycStatus.VERIFIED),
 			unreadConcerns = supportConcernRepository

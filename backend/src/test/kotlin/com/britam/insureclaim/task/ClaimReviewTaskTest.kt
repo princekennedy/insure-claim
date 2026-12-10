@@ -107,12 +107,17 @@ class ClaimReviewTaskTest(
 	fun `customer contribution estimates ten percent of approved amounts for their eligible claims`() {
 		val claim = reviewTask().claim
 		val customerId = requireNotNull(claim.customer.id)
+		assertEquals(0, accountService.customerSummary(customerId).totalApprovedAmount.compareTo(BigDecimal.ZERO))
 		assertEquals(BigDecimal("0.00"), accountService.customerSummary(customerId).estimatedContribution)
 
 		claim.status = ClaimStatus.APPROVED
+		claim.estimatedAmount = BigDecimal("250.00")
 		claim.approvedAmount = BigDecimal("930000.00")
 		claims.flush()
-		assertEquals(BigDecimal("93000.00"), accountService.customerSummary(customerId).estimatedContribution)
+		val summary = accountService.customerSummary(customerId)
+		assertEquals(0, summary.totalClaimedAmount.compareTo(BigDecimal("250.00")))
+		assertEquals(0, summary.totalApprovedAmount.compareTo(BigDecimal("930000.00")))
+		assertEquals(BigDecimal("93000.00"), summary.estimatedContribution)
 
 		claim.approvedAmount = BigDecimal("100.05")
 		claims.save(Claim(
@@ -130,7 +135,9 @@ class ClaimReviewTaskTest(
 		))
 		claims.flush()
 
-		assertEquals(BigDecimal("15.01"), accountService.customerSummary(customerId).estimatedContribution)
+		val finalSummary = accountService.customerSummary(customerId)
+		assertEquals(0, finalSummary.totalApprovedAmount.compareTo(BigDecimal("150.05")))
+		assertEquals(BigDecimal("15.01"), finalSummary.estimatedContribution)
 	}
 
 	@Test
