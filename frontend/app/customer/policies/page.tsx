@@ -76,16 +76,8 @@ export default function CustomerPoliciesPage() {
 
                 <div className={styles.amountsGrid}>
                   <div className={styles.amountItem}>
-                    <span className={styles.amountLabel}>Sum Insured</span>
-                    <span className={styles.amountValue}>{policy.sumInsured == null ? 'Not specified' : formatCurrency(policy.sumInsured)}</span>
-                  </div>
-                  <div className={styles.amountItem}>
                     <span className={styles.amountLabel}>Annual Premium</span>
                     <span className={styles.amountValue}>{formatCurrency(policy.premiumAmount)}</span>
-                  </div>
-                  <div className={styles.amountItem}>
-                    <span className={styles.amountLabel}>Excess</span>
-                    <span className={styles.amountValue}>{formatCurrency(policy.excessAmount)}</span>
                   </div>
                 </div>
 

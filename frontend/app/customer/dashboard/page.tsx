@@ -111,8 +111,9 @@ export default function CustomerDashboardPage() {
               <div className={styles.financialItem}>
                 <span className={styles.financialLabel}>Total Claimed</span>
                 <span className={styles.financialValue}>
-                  {formatCurrency(summary?.totalClaimedAmount ?? 0)}
+                  {formatCurrency(summary?.totalApprovedAmount)}
                 </span>
+                <span className={styles.financialNote}>Approved repair amounts</span>
               </div>
               <div className={styles.financialItem}>
                 <span className={styles.financialLabel}>Excess (10%)</span>

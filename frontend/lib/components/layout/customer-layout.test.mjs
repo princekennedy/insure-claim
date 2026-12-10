@@ -56,7 +56,7 @@ test('bell shows live claim activity, empty state and errors', async (t) => {
       return response;
     } },
     '../../types/claim': { formatDate: (date) => date },
-    './app-layout.module.css': { default: {} },
+    './app-layout.module.css': { default: { navItem: 'navItem', navItemActive: 'navItemActive' } },
   };
   const source = readFileSync(new URL('./customer-layout.tsx', import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -84,6 +84,23 @@ test('bell shows live claim activity, empty state and errors', async (t) => {
   };
   const flush = () => new Promise((resolve) => setImmediate(resolve));
   let tree = render();
+  const navHrefs = [
+    '/customer/dashboard',
+    '/customer/claims',
+  ];
+  for (const route of navHrefs) {
+    pathname = route;
+    tree = render();
+    const nav = find(tree, (node) => node.props?.id === 'customer-navigation');
+    for (const href of navHrefs) {
+      const link = find(nav, (node) => node.props?.href === href);
+      assert.ok(link, `Missing navigation link ${href}`);
+      assert.equal(link.props['aria-current'], href === route ? 'page' : undefined, route);
+      assert.equal(link.props.className.split(' ').includes('navItemActive'), href === route, route);
+    }
+  }
+  pathname = '/customer/dashboard';
+  tree = render();
   const menu = find(tree, (node) => node.props?.['aria-label'] === 'Open navigation');
   assert.equal(menu.props['aria-expanded'], false);
   assert.equal(menu.props['aria-controls'], 'customer-navigation');

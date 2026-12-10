@@ -79,7 +79,7 @@ function FeedbackIcon() {
 const navGroups = [
   {
     label: 'Overview',
-    items: [{ href: '/customer/home', label: 'Dashboard', icon: DashboardIcon }],
+    items: [{ href: '/customer/dashboard', label: 'Dashboard', icon: DashboardIcon }],
   },
   {
     label: 'Claims & Policies',

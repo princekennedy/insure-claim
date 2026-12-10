@@ -7,6 +7,7 @@ export interface CustomerSummary {
   settledClaims: number;
   rejectedClaims: number;
   totalClaimedAmount: number;
+  totalApprovedAmount: number;
   totalSettledAmount: number;
   estimatedContribution: number;
   activePolicy: PolicyResponse | null;
