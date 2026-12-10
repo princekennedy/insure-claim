@@ -108,7 +108,9 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
   const [activityError, setActivityError] = useState('');
   const [resendingVerification, setResendingVerification] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState('');
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const notificationButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileNavigationToggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,6 +180,17 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
       .finally(() => setResendingVerification(false));
   };
 
+  const handleMobileNavigationClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (
+      window.matchMedia('(max-width: 700px)').matches &&
+      event.target instanceof Element &&
+      event.target.closest('a')
+    ) {
+      setMobileNavigationOpen(false);
+      mobileNavigationToggleRef.current?.focus();
+    }
+  };
+
   return (
     <div className={styles.layout}>
       <aside className={styles.sidebar}>
@@ -188,9 +201,27 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
               <span className={styles.logoTagline}>With you every step of the way</span>
             </div>
           </Link>
+          <button
+            ref={mobileNavigationToggleRef}
+            type="button"
+            className={styles.mobileNavToggle}
+            aria-label={mobileNavigationOpen ? 'Close navigation' : 'Open navigation'}
+            aria-controls="customer-navigation"
+            aria-expanded={mobileNavigationOpen}
+            onClick={() => setMobileNavigationOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              {mobileNavigationOpen ? <path d="m6 6 12 12M18 6 6 18" /> : <path d="M4 6h16M4 12h16M4 18h16" />}
+            </svg>
+            <span>{mobileNavigationOpen ? 'Close' : 'Menu'}</span>
+          </button>
         </div>
 
-        <nav className={styles.nav}>
+        <nav
+          id="customer-navigation"
+          className={`${styles.nav} ${mobileNavigationOpen ? styles.navOpen : ''}`}
+          onClick={handleMobileNavigationClick}
+        >
           {navGroups.map((group) => (
             <div className={styles.navGroup} key={group.label}>
               <p className={styles.groupLabel}>{group.label}</p>
@@ -294,7 +325,7 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
             )}
           </div>
         </header>
-        {currentUser && !currentUser.emailVerified && (
+        {pathname !== '/customer/dashboard' && currentUser && !currentUser.emailVerified && (
           <div className={styles.verifyBanner} role="status">
             <span>
               Please verify your email address. We sent a link to <strong>{currentUser.email}</strong>.
@@ -309,7 +340,7 @@ export function CustomerLayout({ children }: CustomerLayoutProps) {
             </button>
           </div>
         )}
-        {verificationNotice && <div className={styles.verifyNotice}>{verificationNotice}</div>}
+        {pathname !== '/customer/dashboard' && verificationNotice && <div className={styles.verifyNotice}>{verificationNotice}</div>}
         <div className={styles.content}>{children}</div>
       </main>
 

@@ -33,12 +33,12 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  background: linear-gradient(135deg, var(--chatbot-accent, #3b82f6) 0%, var(--chatbot-accent-dark, #2563eb) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 0.75rem;
-  box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 6px -1px var(--chatbot-accent-shadow, rgba(59, 130, 246, 0.3));
 }
 
 .chatIcon {
@@ -68,7 +68,7 @@
 }
 
 .feature svg {
-  color: #3b82f6;
+  color: var(--chatbot-accent, #3b82f6);
   flex-shrink: 0;
 }
 
@@ -107,11 +107,11 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  background: linear-gradient(135deg, var(--chatbot-accent, #3b82f6) 0%, var(--chatbot-accent-dark, #2563eb) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 4px -1px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 2px 4px -1px var(--chatbot-accent-shadow, rgba(59, 130, 246, 0.3));
 }
 
 .chatIconSmall {
@@ -179,7 +179,7 @@
 }
 
 .message.user .messageContent {
-  background-color: #2563eb;
+  background-color: var(--chatbot-accent-dark, #2563eb);
   color: white;
   border-bottom-right-radius: 0.25rem;
 }
@@ -274,7 +274,7 @@
 
 .chatInput:focus {
   outline: none;
-  border-color: #2563eb;
+  border-color: var(--chatbot-accent-dark, #2563eb);
 }
 
 .sendButton {

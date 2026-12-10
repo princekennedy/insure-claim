@@ -1,6 +1,7 @@
 import { request } from './api';
 import type {
   GarageResponse,
+  GarageCity,
   CreateGarageRequest,
   RepairJobResponse,
   AssignGarageRequest,
@@ -9,6 +10,10 @@ import type {
   GarageFeedbackResponse,
   PageResponse,
 } from '../types';
+
+export async function getGarageCities(): Promise<GarageCity[]> {
+  return request<GarageCity[]>('/garages/cities');
+}
 
 export async function createGarage(data: CreateGarageRequest): Promise<GarageResponse> {
   return request<GarageResponse>('/garages', {

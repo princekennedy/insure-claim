@@ -68,14 +68,14 @@ export function ReportExportActions({ title, sections }: ReportExportActionsProp
 
   return (
     <div className={styles.actions} data-report-export-actions>
-      <Button type="button" variant="secondary" onClick={exportCsv}>
+      <Button type="button" variant="secondary" className={styles.csv} onClick={exportCsv}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={styles.icon}>
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
           <path d="M14 2v6h6M8 13h8M8 17h8" />
         </svg>
         Export CSV
       </Button>
-      <Button type="button" variant="primary" onClick={exportPdf}>
+      <Button type="button" variant="primary" className={styles.pdf} onClick={exportPdf}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={styles.icon}>
           <path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
           <path d="M6 14h12v8H6z" />

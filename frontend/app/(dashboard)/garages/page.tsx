@@ -14,8 +14,8 @@ import {
   Dialog,
   Alert,
 } from '@/lib/components/ui';
-import { createGarage, getGarages, removeGarage } from '@/lib/services/garages';
-import type { GarageResponse, GaragePerformanceStatus } from '@/lib/types';
+import { createGarage, getGarageCities, getGarages, removeGarage } from '@/lib/services/garages';
+import type { GarageCity, GarageResponse, GaragePerformanceStatus, GarageRegion } from '@/lib/types';
 import styles from './garages.module.css';
 import managementStyles from '../management.module.css';
 import customerStyles from '../customers/customers.module.css';
@@ -28,6 +28,12 @@ function statusVariant(status: GaragePerformanceStatus): 'success' | 'warning' |
   return 'secondary';
 }
 
+const regionLabels: Record<GarageRegion, string> = {
+  NORTH: 'North',
+  CENTRAL: 'Central',
+  SOUTHERN: 'Southern',
+};
+
 export default function GaragesPage() {
   const [garages, setGarages] = useState<GarageResponse[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,9 +45,13 @@ export default function GaragesPage() {
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [cities, setCities] = useState<GarageCity[]>([]);
+  const [cityLoading, setCityLoading] = useState(false);
+  const [selectedCity, setSelectedCity] = useState('');
   const [garageToRemove, setGarageToRemove] = useState<GarageResponse | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState('');
+  const selectedLocation = cities.find((city) => city.name === selectedCity);
 
   const loadGarages = useCallback(async (pageNum = 0, search = activeQuery) => {
     setLoading(true);
@@ -74,6 +84,23 @@ export default function GaragesPage() {
     e.preventDefault();
     setActiveQuery(query);
     loadGarages(0, query);
+  };
+
+  const openCreate = async () => {
+    setFormError('');
+    setSelectedCity('');
+    setCities([]);
+    setAdding(true);
+    setCityLoading(true);
+    try {
+      const availableCities = await getGarageCities();
+      if (availableCities.length === 0) throw new Error('No garage cities are available.');
+      setCities(availableCities);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to load garage cities');
+    } finally {
+      setCityLoading(false);
+    }
   };
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -138,7 +165,7 @@ export default function GaragesPage() {
       <PageHeader
         title="Panel Garages"
         description="Find a garage for your repair work"
-        actions={<Button type="button" onClick={() => { setFormError(''); setAdding(true); }}>Add Garage</Button>}
+        actions={<Button type="button" onClick={openCreate}>Add Garage</Button>}
       />
 
       <Dialog
@@ -151,7 +178,7 @@ export default function GaragesPage() {
         footer={
           <>
             <Button type="button" variant="secondary" disabled={saving} onClick={() => setAdding(false)}>Cancel</Button>
-            <Button type="submit" form="create-garage-form" loading={saving}>Create</Button>
+            <Button type="submit" form="create-garage-form" loading={saving} disabled={cityLoading || cities.length === 0}>Create</Button>
           </>
         }
       >
@@ -169,7 +196,15 @@ export default function GaragesPage() {
             </div>
             <div className={inputStyles.wrapper}>
               <label className={inputStyles.label} htmlFor="garage-city">City <span className={inputStyles.asterisk}>*</span></label>
-              <input className={inputStyles.input} id="garage-city" name="city" required maxLength={80} />
+              <select className={inputStyles.input} id="garage-city" name="city" required value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)} disabled={cityLoading || cities.length === 0}>
+                <option value="">{cityLoading ? 'Loading cities...' : 'Select a city'}</option>
+                {cities.map((city) => <option key={city.name} value={city.name}>{city.name}</option>)}
+              </select>
+            </div>
+            <div className={inputStyles.wrapper}>
+              <label className={inputStyles.label} htmlFor="garage-region">Region</label>
+              <input className={inputStyles.input} id="garage-region" value={selectedLocation ? regionLabels[selectedLocation.region] : ''} placeholder="Set by city" readOnly />
+              <p className={inputStyles.hint}>Automatically assigned from the city.</p>
             </div>
             <div className={inputStyles.wrapper}>
               <label className={inputStyles.label} htmlFor="garage-phone">Phone <span className={inputStyles.asterisk}>*</span></label>

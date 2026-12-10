@@ -365,6 +365,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                                 key={subitem.href}
                                 href={subitem.href}
                                 className={`${styles.submenuItem} ${isSubActive ? styles.submenuItemActive : ''}`}
+                                aria-current={isSubActive ? 'page' : undefined}
                               >
                                 {subitem.label}
                               </Link>

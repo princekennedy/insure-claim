@@ -1,12 +1,20 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import type { FormEvent } from 'react';
 import Link from 'next/link';
-import { Alert, PageHeader, Card, Badge, ProgressBar, EmptyState, PageLoader, Button } from '@/lib/components/ui';
+import { Alert, PageHeader, Card, Badge, ProgressBar, EmptyState, Button } from '@/lib/components/ui';
 import { getClaims } from '@/lib/services/claims';
-import { formatCurrency, formatDateTime } from '@/lib/types/claim';
+import { CLAIM_STATUS_LABELS, formatCurrency, formatDateTime } from '@/lib/types/claim';
 import type { ClaimSummaryResponse, ClaimStatus } from '@/lib/types/claim';
 import styles from './claims.module.css';
+
+type Filters = { query: string; status: string; from: string; to: string };
+type Results = { claims: ClaimSummaryResponse[]; page: number; hasMore: boolean; total: number; filters: Filters };
+type ClaimRequest = { page: number; filters: Filters };
+const EMPTY_FILTERS: Filters = { query: '', status: '', from: '', to: '' };
+const sameFilters = (a: Filters, b: Filters) =>
+  a.query === b.query && a.status === b.status && a.from === b.from && a.to === b.to;
 
 function getStatusVariant(status: ClaimStatus): 'success' | 'danger' | 'info' {
   if (status === 'SETTLED' || status === 'CLOSED') return 'success';
@@ -15,94 +23,180 @@ function getStatusVariant(status: ClaimStatus): 'success' | 'danger' | 'info' {
 }
 
 export default function ClaimsPage() {
-  const [claims, setClaims] = useState<ClaimSummaryResponse[]>([]);
+  const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
+  const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS);
+  const [results, setResults] = useState<Results | null>(null);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState('');
+  const [dateError, setDateError] = useState('');
+  const [failedRequest, setFailedRequest] = useState<ClaimRequest | null>(null);
+  const requestId = useRef(0);
+  const busy = useRef(false);
 
-  const loadClaims = useCallback(async (pageNum: number) => {
+  const loadClaims = useCallback(async (request: ClaimRequest) => {
+    const id = ++requestId.current;
+    busy.current = true;
+    setLoading(true);
+    setError('');
+    setFailedRequest(null);
     try {
-      const response = await getClaims(pageNum, 20);
-      setClaims((prev) => {
-        if (pageNum === 0) return response.content;
-        const existing = new Set(prev.map((c) => c.id));
-        return [...prev, ...response.content.filter((c) => !existing.has(c.id))];
+      const response = await getClaims(request.page, 20, request.filters);
+      if (id !== requestId.current) return;
+      setResults((prev) => {
+        const existing = new Set(prev?.claims.map((claim) => claim.id) ?? []);
+        const claims = request.page === 0 || !prev || !sameFilters(prev.filters, request.filters)
+          ? response.content
+          : [...prev.claims, ...response.content.filter((claim) => !existing.has(claim.id))];
+        return { claims, page: request.page, hasMore: !response.last, total: response.totalElements, filters: request.filters };
       });
-      setHasMore(!response.last);
     } catch (error) {
+      if (id !== requestId.current) return;
       setError(error instanceof Error ? error.message : 'Unable to load customer claims.');
+      setFailedRequest(request);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) {
+        busy.current = false;
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    getClaims(0, 20)
-      .then((response) => {
-        if (cancelled) return;
-        setClaims(response.content);
-        setHasMore(!response.last);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setError(error instanceof Error ? error.message : 'Unable to load customer claims.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
+    const requestCounter = requestId;
+    const initialId = requestCounter.current;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && requestCounter.current === initialId) {
+        void loadClaims({ page: 0, filters: EMPTY_FILTERS });
+      }
+    });
     return () => {
-      cancelled = true;
+      active = false;
+      requestCounter.current++;
+      busy.current = false;
     };
-  }, []);
+  }, [loadClaims]);
 
   const loadMore = () => {
-    const nextPage = page + 1;
-    setPage(nextPage);
-    setError('');
-    setLoading(true);
-    void loadClaims(nextPage);
+    if (busy.current || !results || !sameFilters(results.filters, applied) || error) return;
+    void loadClaims({ page: results.page + 1, filters: applied });
   };
 
   const retryLoading = () => {
-    setError('');
-    setLoading(true);
-    void loadClaims(page);
+    if (!busy.current && failedRequest) void loadClaims(failedRequest);
   };
 
-  if (loading && claims.length === 0) {
-    return <PageLoader message="Loading claims..." />;
-  }
+  const applyFilters = (filters: Filters) => {
+    if (sameFilters(filters, applied)) return;
+    setApplied(filters);
+    void loadClaims({ page: 0, filters });
+  };
+
+  const submitFilters = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (draft.from && draft.to && draft.from > draft.to) {
+      setDateError('Incident date from must be on or before incident date to.');
+      return;
+    }
+    setDateError('');
+    const filters = { ...draft, query: draft.query.trim() };
+    setDraft(filters);
+    applyFilters(filters);
+  };
+
+  const resetFilters = () => {
+    setDraft(EMPTY_FILTERS);
+    setDateError('');
+    applyFilters(EMPTY_FILTERS);
+  };
+
+  const currentResults = results && sameFilters(results.filters, applied);
+  const hasFilters = Object.values(applied).some(Boolean);
 
   return (
     <div className={styles.page}>
       <PageHeader
         title="Claims"
-        description="Review and manage claims submitted by customers."
+        description="Find, review and manage customer claims."
       />
+
+      <section className={styles.searchPanel} aria-labelledby="filter-heading">
+        <div className={styles.panelHeading}>
+          <div>
+            <p className={styles.eyebrow}>Claims worklist</p>
+            <h2 id="filter-heading">Find a claim</h2>
+            <p>Search across all claims, including older records.</p>
+          </div>
+        </div>
+        <form onSubmit={submitFilters} noValidate>
+          <div className={styles.filterGrid}>
+            <div className={styles.searchField}>
+              <label htmlFor="claim-query">Search claims</label>
+              <input id="claim-query" type="search" value={draft.query} onChange={(event) => setDraft({ ...draft, query: event.target.value })} placeholder="Claim number, registration or description" />
+              <span className={styles.hint}>Search by claim number, vehicle registration or description.</span>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="claim-status">Status</label>
+              <select id="claim-status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })}>
+                <option value="">All statuses</option>
+                {Object.entries(CLAIM_STATUS_LABELS).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="incident-from">Incident date from</label>
+              <input id="incident-from" type="date" value={draft.from} aria-invalid={!!dateError} aria-describedby={dateError ? 'date-error' : 'date-hint'} onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="incident-to">Incident date to</label>
+              <input id="incident-to" type="date" value={draft.to} aria-invalid={!!dateError} aria-describedby={dateError ? 'date-error' : 'date-hint'} onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
+            </div>
+          </div>
+          <div className={styles.filterFooter}>
+            <div>
+              <p id="date-hint" className={styles.hint}>Incident date range includes both dates.</p>
+              {dateError && <p id="date-error" className={styles.validationError} role="alert">{dateError}</p>}
+            </div>
+            <div className={styles.actions}>
+              <Button type="button" variant="secondary" onClick={resetFilters}>Reset</Button>
+              <Button type="submit">Apply filters</Button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <div className={styles.resultsHeading}>
+        <div>
+          <h2>Claims results</h2>
+          <p aria-live="polite">
+            {currentResults ? `${results.total} matching ${results.total === 1 ? 'claim' : 'claims'} · ${results.claims.length} shown` : loading ? 'Searching claims…' : 'Results unavailable'}
+          </p>
+        </div>
+        {loading && currentResults && <span className={styles.loadingText} role="status">Loading…</span>}
+      </div>
 
       {error && (
         <Alert type="error">
           <div>
             <p>{error}</p>
-            <Button variant="secondary" size="sm" onClick={retryLoading}>
+            <Button type="button" variant="secondary" size="sm" onClick={retryLoading}>
               Try again
             </Button>
           </div>
         </Alert>
       )}
 
-      {claims.length === 0 && !error ? (
+      {results && !currentResults && (
+        <p className={styles.previousNotice}>Showing previous results while {loading ? 'the new search loads' : 'the new search is unavailable'}.</p>
+      )}
+      {!results && loading && <p className={styles.loadingState} role="status">Loading claims…</p>}
+      {currentResults && results.claims.length === 0 && !loading && !error ? (
         <EmptyState
-          title="No customer claims yet"
-          description="Claims submitted by customers will appear here."
+          title={hasFilters ? 'No matching claims' : 'No customer claims yet'}
+          description={hasFilters ? 'Try adjusting your search or resetting the filters.' : 'Claims submitted by customers will appear here.'}
         />
-      ) : claims.length > 0 ? (
+      ) : results && results.claims.length > 0 ? (
         <div className={styles.claimsGrid}>
-          {claims.map((claim) => (
+          {results.claims.map((claim) => (
             <Link key={claim.id} href={`/claims/${claim.id}`} className={styles.claimLink}>
               <Card hover className={styles.claimCard}>
                 <div className={styles.claimHeader}>
@@ -157,9 +251,9 @@ export default function ClaimsPage() {
         </div>
       ) : null}
 
-      {hasMore && claims.length > 0 && (
+      {currentResults && results.hasMore && results.claims.length > 0 && !error && (
         <div className={styles.loadMore}>
-          <Button onClick={loadMore} loading={loading}>
+          <Button type="button" onClick={loadMore} loading={loading}>
             Load More
           </Button>
         </div>

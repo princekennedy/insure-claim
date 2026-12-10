@@ -1,3 +1,10 @@
+export type GarageRegion = 'NORTH' | 'CENTRAL' | 'SOUTHERN';
+
+export interface GarageCity {
+  name: string;
+  region: GarageRegion;
+}
+
 export interface CreateGarageRequest {
   name: string;
   address: string;
@@ -12,6 +19,7 @@ export interface GarageResponse {
   name: string;
   address: string;
   city: string;
+  region: GarageRegion | null;
   contactPhone: string;
   contactEmail: string | null;
   panelRating: number | null;

@@ -13,15 +13,24 @@ test('bell shows live claim activity, empty state and errors', async (t) => {
   let interval;
   let focus;
   const oldWindow = globalThis.window;
+  const oldElement = globalThis.Element;
+  globalThis.Element = class {
+    closest(selector) { return selector === 'a' ? this : null; }
+  };
   globalThis.window = {
     setInterval(callback, delay) { assert.equal(delay, 30000); interval = callback; return 1; },
     clearInterval() {},
     addEventListener(name, callback) { if (name === 'focus') focus = callback; },
     removeEventListener() {},
+    matchMedia() { return { matches: true }; },
   };
-  t.after(() => { if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow; });
+  t.after(() => {
+    if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
+    if (oldElement === undefined) delete globalThis.Element; else globalThis.Element = oldElement;
+  });
 
   let response = [];
+  let pathname = '/customer/dashboard';
   const react = {
     useState(initial) {
       const index = stateIndex++;
@@ -34,11 +43,14 @@ test('bell shows live claim activity, empty state and errors', async (t) => {
   const imports = {
     react,
     'next/link': { default: 'a' },
-    'next/navigation': { usePathname: () => '/customer/dashboard', useRouter: () => ({}) },
+    'next/navigation': { usePathname: () => pathname, useRouter: () => ({}) },
     '../ui/avatar': { Avatar: 'avatar' },
     '../ui/button': { Button: 'button' },
     '../ui/dialog': { Dialog: 'dialog' },
-    '../../services/auth': { getCurrentUser: async () => ({ fullName: 'Customer' }) },
+    '../../services/auth': {
+      getCurrentUser: async () => ({ fullName: 'Customer', email: 'customer@example.com', emailVerified: false }),
+      resendVerification: async () => {},
+    },
     '../../services/customer-activity': { getRecentClaimActivity: async () => {
       if (response instanceof Error) throw response;
       return response;
@@ -57,6 +69,13 @@ test('bell shows live claim activity, empty state and errors', async (t) => {
   const render = () => { stateIndex = 0; effects.length = 0; return exports.CustomerLayout({ children: null }); };
   const find = (node, predicate) => {
     if (!node || typeof node !== 'object') return undefined;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = find(child, predicate);
+        if (found) return found;
+      }
+      return undefined;
+    }
     if (predicate(node)) return node;
     for (const child of Array.isArray(node.props?.children) ? node.props.children : [node.props?.children]) {
       const found = find(child, predicate);
@@ -65,8 +84,33 @@ test('bell shows live claim activity, empty state and errors', async (t) => {
   };
   const flush = () => new Promise((resolve) => setImmediate(resolve));
   let tree = render();
+  const menu = find(tree, (node) => node.props?.['aria-label'] === 'Open navigation');
+  assert.equal(menu.props['aria-expanded'], false);
+  assert.equal(menu.props['aria-controls'], 'customer-navigation');
+  menu.props.onClick();
+  tree = render();
+  assert.equal(find(tree, (node) => node.props?.['aria-label'] === 'Close navigation').props['aria-expanded'], true);
+  const navigation = find(tree, (node) => node.props?.id === 'customer-navigation');
+  assert.ok(find(navigation, (node) => node.props?.href === '/customer/claims'));
+  navigation.props.onClick({ target: new globalThis.Element() });
+  tree = render();
+  assert.equal(find(tree, (node) => node.props?.['aria-label'] === 'Open navigation').props['aria-expanded'], false);
   const cleanups = effects.map((effect) => effect());
   await flush();
+  tree = render();
+  assert.equal(find(tree, (node) => node.props?.role === 'status'), undefined);
+  pathname = '/customer/claims';
+  tree = render();
+  const verificationBanner = find(tree, (node) => node.props?.role === 'status');
+  assert.ok(verificationBanner);
+  find(verificationBanner, (node) => node.props?.children === 'Resend email').props.onClick();
+  await flush();
+  tree = render();
+  assert.ok(find(tree, (node) => node.props?.children === 'Verification email sent. Check your inbox and spam folder.'));
+  pathname = '/customer/dashboard';
+  tree = render();
+  assert.equal(find(tree, (node) => node.props?.role === 'status'), undefined);
+  assert.equal(find(tree, (node) => node.props?.children === 'Verification email sent. Check your inbox and spam folder.'), undefined);
   find(tree, (node) => node.props?.['aria-label'] === 'Notifications').props.onClick();
   tree = render();
   assert.ok(find(tree, (node) => node.props?.children === 'No claim updates yet.'));

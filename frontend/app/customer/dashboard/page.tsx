@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   PageHeader,
@@ -10,16 +9,13 @@ import {
   CardTitle,
   CardContent,
   Badge,
-  ProgressBar,
-  EmptyState,
   Button,
   ChatbotCard,
 } from '@/lib/components/ui';
 import { finishDashboardLoading, startDashboardLoading } from '@/lib/components/ui/login-progress-bar';
 import { getMeSummary, getCurrentUser } from '@/lib/services/auth';
-import { getClaims } from '@/lib/services/claims';
-import { formatCurrency, formatDate } from '@/lib/types/claim';
-import type { CustomerSummary, UserResponse, ClaimSummaryResponse } from '@/lib/types';
+import { formatCurrency } from '@/lib/types/claim';
+import type { CustomerSummary, UserResponse } from '@/lib/types';
 import styles from './dashboard.module.css';
 
 const MIN_LOADING_DURATION_MS = 600;
@@ -29,7 +25,6 @@ export default function CustomerDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<CustomerSummary | null>(null);
   const [user, setUser] = useState<UserResponse | null>(null);
-  const [recentClaims, setRecentClaims] = useState<ClaimSummaryResponse[]>([]);
 
   useEffect(() => {
     startDashboardLoading();
@@ -37,14 +32,12 @@ export default function CustomerDashboardPage() {
     async function fetchData() {
       const startedAt = Date.now();
       try {
-        const [summaryData, userData, claimsData] = await Promise.all([
+        const [summaryData, userData] = await Promise.all([
           getMeSummary(),
           getCurrentUser(),
-          getClaims(0, 5),
         ]);
         setSummary(summaryData);
         setUser(userData);
-        setRecentClaims(claimsData.content);
       } catch (error) {
         console.error('Failed to load dashboard:', error);
       } finally {
@@ -67,10 +60,19 @@ export default function CustomerDashboardPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title={user ? `Welcome back, ${user.fullName.split(' ')[0]}` : 'Dashboard'}
-      />
+      <div className={styles.welcome}>
+        <PageHeader
+          className={styles.pageHeader}
+          title={user ? `Welcome back, ${user.fullName.split(' ')[0]}` : 'Dashboard'}
+          description="A clear view of your claims and policy information."
+        />
+      </div>
 
+      <div className={styles.sectionHeading}>
+        <div>
+          <h2>Claims overview</h2>
+        </div>
+      </div>
       <div className={styles.statsGrid}>
         <StatCard
           title="Total Claims"
@@ -85,8 +87,8 @@ export default function CustomerDashboardPage() {
           color="amber"
         />
         <StatCard
-          title="Settled"
-          value={summary?.settledClaims ?? 0}
+          title="Accepted Claims"
+          value={summary?.acceptedClaims}
           icon={CheckIcon}
           color="green"
         />
@@ -99,9 +101,10 @@ export default function CustomerDashboardPage() {
       </div>
 
       <div className={styles.grid}>
-        <Card>
-          <CardHeader>
-            <CardTitle>Financial Summary</CardTitle>
+        <Card className={styles.financialCard}>
+          <CardHeader className={styles.cardHeader}>
+            <CardTitle as="h2">Financial Summary</CardTitle>
+            <p className={styles.cardDescription}>Your claim amounts and cover details</p>
           </CardHeader>
           <CardContent>
             <div className={styles.financialGrid}>
@@ -112,10 +115,11 @@ export default function CustomerDashboardPage() {
                 </span>
               </div>
               <div className={styles.financialItem}>
-                <span className={styles.financialLabel}>Total Settled</span>
+                <span className={styles.financialLabel}>Excess (10%)</span>
                 <span className={styles.financialValue}>
-                  {formatCurrency(summary?.totalSettledAmount ?? 0)}
+                  {formatCurrency(summary?.estimatedContribution)}
                 </span>
+                <span className={styles.financialNote}>10% of approved claim amounts</span>
               </div>
             </div>
             <div className={styles.actionItems}>
@@ -151,70 +155,8 @@ export default function CustomerDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Claims</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {recentClaims.length === 0 ? (
-              <EmptyState
-                title="You haven't filed any claims yet"
-                description="Start by filing your first claim to get started."
-                action={{
-                  label: 'File your first claim',
-                  onClick: () => router.push('/customer/claims?newClaim=true'),
-                }}
-              />
-            ) : (
-              <>
-                <div className={styles.claimsList}>
-                  {recentClaims.map((claim) => (
-                    <Link
-                      key={claim.id}
-                      href={`/customer/claims/${claim.id}`}
-                      className={styles.claimRow}
-                    >
-                      <div className={styles.claimInfo}>
-                        <span className={styles.claimNumber}>{claim.claimNumber}</span>
-                        <span className={styles.claimMeta}>
-                          {claim.vehicleLabel}
-                        </span>
-                        <span className={styles.claimDate}>
-                          {formatDate(claim.submittedAt)}
-                        </span>
-                      </div>
-                      <div className={styles.claimStatus}>
-                        <Badge
-                          variant={
-                            claim.status === 'GARAGE_ASSIGNED' || claim.status === 'SETTLED' || claim.status === 'CLOSED'
-                              ? 'success'
-                              : claim.status === 'REJECTED' || claim.status === 'WITHDRAWN'
-                                ? 'danger'
-                                : 'info'
-                          }
-                        >
-                          {claim.statusLabel}
-                        </Badge>
-                        <div className={styles.progressSection}>
-                          <ProgressBar
-                            value={claim.progressPercent}
-                            size="md"
-                          />
-                          <span className={styles.progressPercent}>{claim.progressPercent}%</span>
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-                <Link href="/customer/claims" className={styles.viewAllLink}>
-                  View all claims →
-                </Link>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
         <ChatbotCard
+          className={styles.assistantCard}
           onOpenChat={() => console.log('Chat opened')}
         />
       </div>
@@ -229,7 +171,7 @@ function StatCard({
   color,
 }: {
   title: string;
-  value: number;
+  value: number | undefined;
   icon: React.ElementType;
   color: 'blue' | 'amber' | 'green' | 'red';
 }) {
@@ -241,11 +183,8 @@ function StatCard({
         <Icon />
       </div>
       <div className={styles.statContent}>
-        <span className={styles.statValue}>{value}</span>
-        {value === 0 && (
-          <span className={styles.statSecondary}>No activity yet</span>
-        )}
         <span className={styles.statTitle}>{title}</span>
+        <span className={styles.statValue}>{value ?? '—'}</span>
       </div>
     </Card>
   );

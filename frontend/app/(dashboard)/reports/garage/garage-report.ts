@@ -19,10 +19,6 @@ export async function loadGarageReportJobs(): Promise<RepairJobResponse[]> {
   return [...new Map(groups.flat().map((job) => [job.id, job])).values()];
 }
 
-function average(values: number[]): number | null {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-}
-
 function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
@@ -34,17 +30,15 @@ export function buildGarageReport(jobs: RepairJobResponse[], now = new Date()) {
       key: monthKey(date),
       month: date.toLocaleString('en', { month: 'short', year: 'numeric' }),
       repairs: 0,
-      durations: [] as number[],
     };
   });
   const garages = new Map<number, { name: string; repairs: number; rating: number; ratingCount: number }>();
-  const statusData = [
-    { name: 'Pending', value: 0, color: '#6366f1' },
-    { name: 'In Progress', value: 0, color: '#f59e0b' },
-    { name: 'Completed', value: 0, color: '#10b981' },
-    { name: 'Cancelled', value: 0, color: '#ef4444' },
+  const regionData = [
+    { key: 'NORTH', name: 'North', value: 0, color: '#2563eb' },
+    { key: 'CENTRAL', name: 'Central', value: 0, color: '#0d9488' },
+    { key: 'SOUTHERN', name: 'Southern', value: 0, color: '#d97706' },
+    { key: 'UNASSIGNED', name: 'Unassigned', value: 0, color: '#64748b' },
   ];
-  const durations: number[] = [];
   let thisMonth = 0;
 
   for (const job of jobs) {
@@ -63,17 +57,13 @@ export function buildGarageReport(jobs: RepairJobResponse[], now = new Date()) {
     const assignedBucket = months.find((month) => month.key === assignedMonth);
     if (assignedBucket) assignedBucket.repairs += 1;
 
-    const statusIndex = job.status === 'CANCELLED' ? 3
-      : job.status === 'COMPLETED' || job.status === 'DELIVERED' ? 2
-        : job.status === 'ASSIGNED' || job.status === 'ACCEPTED' ? 0 : 1;
-    statusData[statusIndex].value += 1;
-
-    if (job.status !== 'CANCELLED' && job.completedAt && job.turnaroundDays != null) {
-      durations.push(job.turnaroundDays);
-      const completedKey = monthKey(new Date(job.completedAt));
-      const completedMonth = months.find((month) => month.key === completedKey);
-      if (completedMonth) completedMonth.durations.push(job.turnaroundDays);
+    if (job.garage.region === undefined) {
+      throw new Error('Garage region is missing from the server response. Update the backend and try again.');
     }
+    const region = regionData.find((item) => item.key === (job.garage.region ?? 'UNASSIGNED'));
+    if (!region) throw new Error(`Unknown garage region: ${job.garage.region}`);
+    region.value += 1;
+
   }
 
   const garageData = [...garages.values()].map(({ name, repairs }) => ({ name, repairs }));
@@ -84,14 +74,12 @@ export function buildGarageReport(jobs: RepairJobResponse[], now = new Date()) {
     : null;
   return {
     thisMonth,
-    avgTime: average(durations),
     avgRating,
     garageData,
-    statusData,
-    monthlyData: months.map(({ month, repairs, durations: monthDurations }) => ({
+    regionData,
+    monthlyData: months.map(({ month, repairs }) => ({
       month,
       repairs,
-      avgTime: average(monthDurations),
     })),
   };
 }

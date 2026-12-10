@@ -40,9 +40,9 @@ test('surfaces errors instead of showing an incomplete report', async () => {
   await assert.rejects(report.loadGarageReportJobs(), /Access denied/);
 });
 
-test('calculates assignments, completed durations, statuses and weighted ratings', () => {
-  const garageA = { id: 1, name: 'Garage A', ratingAverage: 4, ratingCount: 2 };
-  const garageB = { id: 2, name: 'Garage B', ratingAverage: 5, ratingCount: 1 };
+test('calculates assignments, regional totals and weighted ratings', () => {
+  const garageA = { id: 1, name: 'Garage A', region: 'NORTH', ratingAverage: 4, ratingCount: 2 };
+  const garageB = { id: 2, name: 'Garage B', region: 'SOUTHERN', ratingAverage: 5, ratingCount: 1 };
   const job = (id, garage, status, assignedAt, completedAt, turnaroundDays) => ({
     id, garage, status, assignedAt, completedAt, turnaroundDays,
   });
@@ -53,20 +53,26 @@ test('calculates assignments, completed durations, statuses and weighted ratings
     job(4, garageB, 'CANCELLED', '2026-01-10T12:00:00', null, null),
   ], new Date(2026, 0, 15));
   assert.equal(data.thisMonth, 3);
-  assert.equal(data.avgTime, 3);
   assert.equal(data.avgRating, 13 / 3);
   assert.deepEqual(data.garageData, [{ name: 'Garage A', repairs: 2 }, { name: 'Garage B', repairs: 2 }]);
-  assert.deepEqual(data.statusData.map(({ value }) => value), [0, 1, 2, 1]);
+  assert.deepEqual(data.regionData.map(({ value }) => value), [2, 0, 2, 0]);
   assert.deepEqual(data.monthlyData.slice(-2), [
-    { month: 'Dec 2025', repairs: 1, avgTime: null },
-    { month: 'Jan 2026', repairs: 3, avgTime: 3 },
+    { month: 'Dec 2025', repairs: 1 },
+    { month: 'Jan 2026', repairs: 3 },
   ]);
 });
 
-test('reports unavailable averages when no completed jobs or feedback exist', () => {
+test('includes unmapped legacy jobs and rejects unknown region codes', () => {
+  const job = { id: 1, garage: { id: 1, name: 'Legacy', region: null, ratingAverage: 0, ratingCount: 0 }, status: 'CANCELLED', assignedAt: '2026-01-10T12:00:00' };
+  const data = report.buildGarageReport([job], new Date(2026, 0, 15));
+  assert.deepEqual(data.regionData.map(({ value }) => value), [0, 0, 0, 1]);
+  assert.throws(() => report.buildGarageReport([{ ...job, garage: { ...job.garage, region: 'INVALID' } }]), /Unknown garage region/);
+  assert.throws(() => report.buildGarageReport([{ ...job, garage: { ...job.garage, region: undefined } }]), /Garage region is missing/);
+});
+
+test('reports an unavailable rating when no feedback exists', () => {
   const data = report.buildGarageReport([], new Date(2026, 0, 15));
   assert.equal(data.thisMonth, 0);
-  assert.equal(data.avgTime, null);
   assert.equal(data.avgRating, null);
   assert.equal(data.monthlyData.length, 6);
 });

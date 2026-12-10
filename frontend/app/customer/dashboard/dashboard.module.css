@@ -2,141 +2,219 @@
   width: 100%;
   max-width: 1200px;
   margin-inline: auto;
+  padding-bottom: 2rem;
+}
+
+.welcome {
+  position: relative;
+  overflow: hidden;
+  padding: 2rem 2.25rem;
+  border-radius: 0.75rem;
+  background: #0066cc;
+  color: #fff;
+}
+
+.welcome::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 32%;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.12) 0,
+    rgba(255, 255, 255, 0.12) 1px,
+    transparent 1px,
+    transparent 2.75rem
+  );
+  transform: skewX(-20deg) translateX(25%);
+  pointer-events: none;
+}
+
+.pageHeader {
+  position: relative;
+  z-index: 1;
+}
+
+.pageHeader h1 {
+  color: #fff;
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  letter-spacing: -0.025em;
+}
+
+.pageHeader p {
+  margin-top: 0.55rem;
+  color: #ffffff;
+  font-size: 0.9375rem;
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: end;
+  gap: 1.25rem;
+  margin: 2rem 0 1rem;
+}
+
+.sectionHeading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  margin-bottom: 0.3rem;
+  background: var(--theme-border);
+}
+
+.sectionHeading h2 {
+  margin: 0;
+  color: var(--theme-text-primary);
+  font-size: 1.2rem;
+  font-weight: 700;
 }
 
 .statsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
-  margin-top: 1rem;
   margin-bottom: 1.5rem;
 }
 
-.statCard {
+.page .statCard {
   display: flex;
-  align-items: center;
-  gap: 1rem;
+  align-items: flex-start;
+  gap: 0.875rem;
+  min-width: 0;
+  min-height: 132px;
   padding: 1.25rem;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  border-top: 3px solid #0066cc;
 }
 
-.statCard:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+.statCard.statCardBlue {
+  border-color: #0055aa;
+  border-top-color: #0055aa;
+  background: #0066cc;
 }
 
 .statCardBlue .statIcon {
-  background-color: #dbeafe;
-  color: #1d4ed8;
+  background: #0055aa;
+  color: #ffffff;
 }
 
-.statCardAmber .statIcon {
-  background-color: #fef3c7;
-  color: #b45309;
-}
-
-.statCardGreen .statIcon {
-  background-color: #dcfce7;
-  color: #15803d;
-}
-
-.statCardRed .statIcon {
-  background-color: #fee2e2;
-  color: #b91c1c;
-}
+.statCardBlue .statTitle { color: #ffffff; }
+.statCardBlue .statValue { color: #fff; }
+.statCard.statCardAmber { border-top-color: #c28a39; }
+.statCard.statCardGreen { border-top-color: #45876d; }
+.statCard.statCardRed { border-top-color: #af6970; }
 
 .statIcon {
-  width: 4rem;
-  height: 4rem;
-  border-radius: 0.75rem;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
   flex-shrink: 0;
+  border-radius: 0.5rem;
+  background: var(--theme-surface-muted);
+  color: var(--theme-text-secondary);
+}
+
+.statIcon svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .statContent {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 0.125rem;
-}
-
-.statValue {
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: var(--theme-text-primary);
-  line-height: 1.2;
-}
-
-.statSecondary {
-  font-size: 0.75rem;
-  color: var(--theme-text-subtle);
-  font-weight: 500;
+  align-items: flex-start;
 }
 
 .statTitle {
-  font-size: 0.875rem;
-  color: var(--theme-text-muted);
+  color: var(--theme-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.statValue {
+  margin-top: 0.3rem;
+  color: var(--theme-text-primary);
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
   gap: 1rem;
 }
 
-@media (min-width: 648px) and (max-width: 1219px) {
-  .grid > :first-child {
-    grid-column: 1 / -1;
-  }
+.financialCard {
+  padding: 1.5rem;
+}
+
+.cardHeader {
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+}
+
+.cardDescription {
+  margin: 0.4rem 0 0;
+  color: var(--theme-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
 }
 
 .financialGrid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1.5rem;
-  margin-bottom: 1.5rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--theme-border);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+  border-left: 3px solid #0066cc;
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: var(--theme-surface-muted);
 }
 
 .financialItem {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.45rem;
 }
 
-.financialLabel {
+.financialNote {
+  color: var(--theme-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.financialLabel,
+.actionLabel {
+  color: var(--theme-text-secondary);
   font-size: 0.75rem;
-  color: var(--theme-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 600;
 }
 
 .financialValue {
-  font-size: 1.25rem;
-  font-weight: 600;
   color: var(--theme-text-primary);
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .actionItems {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
 }
 
 .actionItem {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-}
-
-.actionLabel {
-  font-size: 0.75rem;
-  color: var(--theme-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 500;
+  gap: 0.55rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--theme-border);
 }
 
 .actionContent {
@@ -146,120 +224,67 @@
   flex-wrap: wrap;
 }
 
-.policyNumber {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--theme-text-primary);
-}
-
+.policyNumber,
 .noPolicy {
+  color: var(--theme-text-primary);
   font-size: 0.875rem;
-  color: var(--theme-text-subtle);
+  overflow-wrap: anywhere;
 }
 
-.claimsList {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  margin-bottom: 1rem;
+.policyNumber { font-weight: 600; }
+.noPolicy { color: var(--theme-text-secondary); }
+
+.page button:focus-visible {
+  outline: 3px solid #0066cc;
+  outline-offset: 3px;
 }
 
-.claimRow {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 1rem;
+.assistantCard {
+  --chatbot-card-height: 390px;
+  --chatbot-accent: #0066cc;
+  --chatbot-accent-dark: #0055aa;
+  --chatbot-accent-shadow: rgba(0, 102, 204, 0.3);
   border-radius: 0.5rem;
-  text-decoration: none;
-  color: inherit;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.claimRow:hover {
-  background-color: var(--theme-surface-muted);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+@media (max-width: 900px) {
+  .statsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
 }
 
-.claimInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+@media (max-width: 680px) {
+  .welcome {
+    padding: 1.5rem;
+  }
+
+  .sectionHeading {
+    margin-top: 1.5rem;
+  }
+
+  .statsGrid {
+    gap: 0.75rem;
+  }
+
+  .statCard {
+    min-height: 120px;
+    padding: 1rem;
+    gap: 0.65rem;
+  }
+
+  .financialCard {
+    padding: 1.25rem;
+  }
 }
 
-.claimNumber {
-  font-weight: 600;
-  color: var(--theme-text-primary);
-  font-size: 0.9375rem;
-}
+@media (max-width: 380px) {
+  .statCard {
+    flex-direction: column;
+  }
 
-.claimMeta {
-  font-size: 0.8125rem;
-  color: var(--theme-text-secondary);
-}
-
-.claimDate {
-  font-size: 0.75rem;
-  color: var(--theme-text-subtle);
-}
-
-.claimStatus {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.75rem;
-  min-width: 120px;
-}
-
-.progressSection {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-}
-
-.progressPercent {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--theme-text-muted);
-  min-width: 2.5rem;
-  text-align: right;
-}
-
-.viewAllLink {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #2563eb;
-  text-decoration: none;
-  padding-top: 0.5rem;
-  transition: color 0.15s ease;
-}
-
-.viewAllLink:hover {
-  color: #1d4ed8;
-  text-decoration: underline;
-}
-
-.profileCard {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.profileInfo {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.profileName {
-  font-weight: 600;
-  color: var(--theme-text-primary);
-}
-
-.profileEmail {
-  font-size: 0.875rem;
-  color: var(--theme-text-muted);
 }
