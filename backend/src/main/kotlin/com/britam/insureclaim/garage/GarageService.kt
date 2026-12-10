@@ -8,6 +8,7 @@ import com.britam.insureclaim.claim.ClaimService
 import com.britam.insureclaim.claim.ClaimStatus
 import com.britam.insureclaim.claim.UpdateClaimStatusRequest
 import com.britam.insureclaim.common.BusinessRuleException
+import com.britam.insureclaim.common.BadRequestException
 import com.britam.insureclaim.common.ConflictException
 import com.britam.insureclaim.common.ForbiddenException
 import com.britam.insureclaim.common.NotFoundException
@@ -48,11 +49,14 @@ class GarageService(
 
 	@Transactional
 	fun createGarage(request: CreateGarageRequest): GarageResponse {
+		val city = GarageLocations.findCity(request.city)
+			?: throw BadRequestException("Select a supported city in Malawi", "INVALID_GARAGE_CITY")
 		val garage = Garage(
 			code = "GAR-${UUID.randomUUID().toString().replace("-", "").take(20)}",
 			name = request.name.trim(),
 			address = request.address.trim(),
-			city = request.city.trim(),
+			city = city.name,
+			region = city.region,
 			contactPhone = request.contactPhone.trim(),
 			contactEmail = request.contactEmail.trimOrNull(),
 		)

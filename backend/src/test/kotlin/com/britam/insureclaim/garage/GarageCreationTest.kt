@@ -135,21 +135,24 @@ class GarageCreationTest(
 	@Test
 	fun `staff can create garages visible in the directory but customers cannot`() {
 		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
-		val body = """{"name":" Workshop ","address":" Main Street ","city":" Colombo ","contactPhone":" 123456 ","contactEmail":"workshop@example.com"}"""
+		val body = """{"name":" Workshop ","address":" Main Street ","city":" lilongwe ","contactPhone":" 123456 ","contactEmail":"workshop@example.com"}"""
 
 		for (role in listOf("AGENT", "INSURER_ADMIN", "ADMIN", "OFFICER", "MANAGER")) {
 			mvc.perform(post("/api/v1/garages").with(user("staff").roles(role))
 				.contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isCreated)
+				.andExpect(jsonPath("$.city").value("Lilongwe"))
+				.andExpect(jsonPath("$.region").value("CENTRAL"))
 		}
 		mvc.perform(post("/api/v1/garages").with(user("customer").roles("CUSTOMER"))
 			.contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isForbidden)
 
-		val result = service.searchGarages("Colombo", "Workshop", 0, 20)
+		val result = service.searchGarages("Lilongwe", "Workshop", 0, 20)
 		assertEquals(5, result.content.size)
 		assertEquals(5, result.content.map { it.code }.toSet().size)
 		assertTrue(result.content.all { it.name == "Workshop" && it.address == "Main Street" && it.acceptingWork })
+		assertTrue(garages.findAll().all { it.region == GarageRegion.CENTRAL })
 		assertEquals(5L, garages.count())
 	}
 
@@ -159,6 +162,7 @@ class GarageCreationTest(
 		val bodies = listOf(
 			"""{"name":"  ","address":"Main Street","city":"Colombo","contactPhone":"123"}""",
 			"""{"name":"Workshop","address":"Main Street","city":"Colombo","contactPhone":"123","contactEmail":"invalid"}""",
+			"""{"name":"Workshop","address":"Main Street","city":"Colombo","contactPhone":"123"}""",
 		)
 		for (body in bodies) {
 			mvc.perform(post("/api/v1/garages").with(user("staff").roles("AGENT"))
@@ -166,6 +170,27 @@ class GarageCreationTest(
 				.andExpect(status().isBadRequest)
 		}
 		assertEquals(0L, garages.count())
+	}
+
+	@Test
+	fun `all supported cities assign their region on creation`() {
+		val expected = mapOf(
+			"Mzuzu" to GarageRegion.NORTH,
+			"Lilongwe" to GarageRegion.CENTRAL,
+			"Blantyre" to GarageRegion.SOUTHERN,
+			"Zomba" to GarageRegion.SOUTHERN,
+		)
+		assertEquals(expected, GarageLocations.cities.associate { it.name to it.region })
+		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
+		mvc.perform(get("/api/v1/garages/cities").with(user("staff").roles("AGENT")))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$[0].name").value("Blantyre"))
+			.andExpect(jsonPath("$[0].region").value("SOUTHERN"))
+		for ((city, region) in expected) {
+			val result = service.createGarage(CreateGarageRequest("Workshop", "Main", city, "123"))
+			assertEquals(region, result.region)
+			assertEquals(region, garages.findById(result.id).orElseThrow().region)
+		}
 	}
 
 	@Test

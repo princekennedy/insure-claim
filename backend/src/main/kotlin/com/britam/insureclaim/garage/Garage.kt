@@ -110,6 +110,10 @@ class Garage(
 	@Column(name = "city", nullable = false, length = 80)
 	var city: String = "",
 
+	@Enumerated(EnumType.STRING)
+	@Column(name = "region", length = 16)
+	var region: GarageRegion? = null,
+
 	@Column(name = "contact_phone", nullable = false, length = 32)
 	var contactPhone: String = "",
 

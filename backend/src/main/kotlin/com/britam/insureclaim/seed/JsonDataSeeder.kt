@@ -1,6 +1,7 @@
 package com.britam.insureclaim.seed
 
 import com.britam.insureclaim.garage.Garage
+import com.britam.insureclaim.garage.GarageLocations
 import com.britam.insureclaim.garage.GarageRepository
 import com.britam.insureclaim.policy.Policy
 import com.britam.insureclaim.policy.PolicyRepository
@@ -289,6 +290,9 @@ class JsonDataSeeder(
 				val fullName = requireText(fileName, seed.name, "name")
 				val street = requireText(fileName, seed.address, "address")
 				val cityName = requireText(fileName, seed.city, "city")
+				val location = requireNotNull(GarageLocations.findCity(cityName)) {
+					"Seed $fileName: unsupported garage city $cityName"
+				}
 				val phone = requireText(fileName, seed.contactPhone, "contactPhone")
 
 				if (garageRepository.findByCode(code).isPresent) {
@@ -300,7 +304,8 @@ class JsonDataSeeder(
 						this.code = code
 						name = fullName
 						address = street
-						city = cityName
+						city = location.name
+						region = location.region
 						contactPhone = phone
 						contactEmail = seed.contactEmail
 						panelRating = seed.panelRating

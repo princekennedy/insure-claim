@@ -36,6 +36,10 @@ class GarageController(
 	private val currentUser: CurrentUserResolver,
 ) {
 
+	@Operation(summary = "List supported garage cities and their regions")
+	@GetMapping("/cities")
+	fun cities(): List<GarageCity> = GarageLocations.cities
+
 	@Operation(summary = "Add a panel garage")
 	@PostMapping
 	@PreAuthorize("hasAnyRole('AGENT', 'INSURER_ADMIN', 'ADMIN', 'STAFF', 'OFFICER', 'MANAGER')")
