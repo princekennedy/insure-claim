@@ -27,12 +27,14 @@ class AuthService(
 	private val roleRepository: com.britam.insureclaim.role.RoleRepository,
 	private val rolePermissionRepository: com.britam.insureclaim.role.RolePermissionRepository,
 	private val passwordResetEmailService: PasswordResetEmailService,
+	private val emailVerificationEmailService: EmailVerificationEmailService,
 ) {
 
 	private val log = LoggerFactory.getLogger(javaClass)
 
 	private val maxFailedAttempts = 5
 	private val lockoutDuration: Duration = Duration.ofMinutes(15)
+	private val emailVerificationTtl: Duration = Duration.ofHours(24)
 
 	private fun getCustomerRole(): String = "CUSTOMER"
 
@@ -50,9 +52,14 @@ class AuthService(
 			nic = request.nic?.trim()?.uppercase(),
 			role = getCustomerRole(),
 			enabled = true,
+			emailVerified = false,
 		)
+		val verificationToken = java.util.UUID.randomUUID().toString()
+		user.emailVerificationToken = verificationToken
+		user.emailVerificationExpiresAt = Instant.now().plus(emailVerificationTtl)
 		val saved = userRepository.save(user)
 		log.info("Registered new customer {}", saved.id)
+		sendVerificationEmailSafely(saved, verificationToken)
 		return issueTokenPair(saved)
 	}
 
@@ -159,6 +166,46 @@ class AuthService(
 		userRepository.save(user)
 		refreshTokenRepository.findActiveByUser(user.id ?: 0L).forEach { it.revoke(now) }
 		log.info("User {} reset their password successfully", user.id)
+	}
+
+	fun verifyEmail(token: String) {
+		val user = userRepository.findByEmailVerificationToken(token.trim())
+			.orElseThrow {
+				BusinessRuleException("This verification link is invalid or has expired", "INVALID_VERIFICATION_TOKEN")
+			}
+
+		val now = Instant.now()
+		if (user.emailVerificationExpiresAt == null || user.emailVerificationExpiresAt!!.isBefore(now)) {
+			throw BusinessRuleException("This verification link is invalid or has expired", "INVALID_VERIFICATION_TOKEN")
+		}
+
+		user.emailVerified = true
+		user.emailVerifiedAt = now
+		user.emailVerificationToken = null
+		user.emailVerificationExpiresAt = null
+		userRepository.save(user)
+		log.info("User {} verified their email address", user.id)
+	}
+
+	fun resendVerification(request: ResendVerificationRequest) {
+		val email = request.email.trim().lowercase(Locale.ROOT)
+		val user = userRepository.findByEmailIgnoreCase(email).orElse(null) ?: return
+		if (user.emailVerified) return
+
+		val token = java.util.UUID.randomUUID().toString()
+		user.emailVerificationToken = token
+		user.emailVerificationExpiresAt = Instant.now().plus(emailVerificationTtl)
+		userRepository.save(user)
+		sendVerificationEmailSafely(user, token)
+		log.info("Resent email verification for user {}", user.id)
+	}
+
+	private fun sendVerificationEmailSafely(user: User, token: String) {
+		try {
+			emailVerificationEmailService.sendVerificationLink(user.email, token)
+		} catch (ex: Exception) {
+			log.warn("Could not send email verification for user {}: {}", user.id, ex.message)
+		}
 	}
 
 	@Transactional(readOnly = true)

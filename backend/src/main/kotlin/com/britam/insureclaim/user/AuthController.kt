@@ -104,6 +104,24 @@ class AuthController(
 		return ResponseEntity.noContent().build()
 	}
 
+	@Operation(summary = "Verify an email address using a token")
+	@PostMapping("/verify-email")
+	@SecurityRequirements
+	@Auditable(action = "AUTH_EMAIL_VERIFY", description = "Verified an email address", entityType = "USER")
+	fun verifyEmail(@Valid @RequestBody request: VerifyEmailRequest): ResponseEntity<Void> {
+		authService.verifyEmail(request.token)
+		return ResponseEntity.noContent().build()
+	}
+
+	@Operation(summary = "Resend the account verification email")
+	@PostMapping("/resend-verification")
+	@SecurityRequirements
+	@Auditable(action = "AUTH_EMAIL_VERIFICATION_RESEND", description = "Requested a new verification email", entityType = "USER")
+	fun resendVerification(@Valid @RequestBody request: ResendVerificationRequest): ResponseEntity<Void> {
+		authService.resendVerification(request)
+		return ResponseEntity.noContent().build()
+	}
+
 	private fun clientIp(request: HttpServletRequest): String =
 		request.getHeader("X-Forwarded-For")?.split(",")?.firstOrNull()?.trim()
 			?: request.remoteAddr

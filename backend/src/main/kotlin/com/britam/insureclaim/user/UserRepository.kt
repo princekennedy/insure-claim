@@ -16,6 +16,8 @@ interface UserRepository : JpaRepository<User, Long> {
 
 	fun findByResetToken(resetToken: String): Optional<User>
 
+	fun findByEmailVerificationToken(emailVerificationToken: String): Optional<User>
+
 	@Query(
 		"""
 		SELECT u FROM User u

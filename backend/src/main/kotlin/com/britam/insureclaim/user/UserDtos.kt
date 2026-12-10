@@ -55,6 +55,16 @@ data class ResetPasswordRequest(
 	@field:NotBlank @field:Size(min = 10, max = 72) val newPassword: String,
 )
 
+@Schema(name = "VerifyEmailRequest")
+data class VerifyEmailRequest(
+	@field:NotBlank val token: String,
+)
+
+@Schema(name = "ResendVerificationRequest")
+data class ResendVerificationRequest(
+	@field:Email @field:NotBlank val email: String,
+)
+
 @Schema(name = "TokenResponse")
 data class TokenResponse(
 	val accessToken: String,
@@ -74,6 +84,8 @@ data class UserResponse(
 	val role: String,
 	val roleName: String?,
 	val enabled: Boolean,
+	@param:Schema(description = "True once the account holder has confirmed their email address")
+	val emailVerified: Boolean,
 	val initials: String,
 	val lastLoginAt: Instant?,
 	@param:Schema(description = "Permission codes granted by the account's role")
@@ -89,6 +101,7 @@ data class UserResponse(
 			role = user.role,
 			roleName = roleNameFor(user.role) ?: user.role,
 			enabled = user.enabled,
+			emailVerified = user.emailVerified,
 			initials = user.initials(),
 			lastLoginAt = user.lastLoginAt,
 			permissions = permissions,

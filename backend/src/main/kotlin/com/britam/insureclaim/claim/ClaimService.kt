@@ -15,7 +15,7 @@ import com.britam.insureclaim.kyc.KycStatus
 import com.britam.insureclaim.kyc.KycVerificationRepository
 import com.britam.insureclaim.policy.PolicyStatus
 import com.britam.insureclaim.settings.SettingService
-import com.britam.insureclaim.storage.LocalFileStorageService
+import com.britam.insureclaim.storage.FileStorageService
 import com.britam.insureclaim.storage.StoredFile
 import com.britam.insureclaim.task.ClaimReviewTask
 import com.britam.insureclaim.task.ClaimReviewTaskRepository
@@ -60,7 +60,7 @@ class ClaimService(
 	private val kycRepository: KycVerificationRepository,
 	private val accountService: UserAccountService,
 	private val fraudDetectionService: FraudDetectionService,
-	private val storageService: LocalFileStorageService,
+	private val storageService: FileStorageService,
 	private val settingService: SettingService,
 	private val claimReviewTaskRepository: ClaimReviewTaskRepository,
 	private val garageFeedbackRepository: GarageFeedbackRepository,

@@ -13,33 +13,47 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = 'insureclaim-theme';
 
+interface ThemeState {
+  mode: ThemeMode;
+  error: string;
+}
+
+function readInitialTheme(): ThemeState {
+  if (typeof window === 'undefined') {
+    return { mode: 'light', error: '' };
+  }
+
+  try {
+    const savedMode = window.localStorage.getItem(STORAGE_KEY);
+    if (savedMode !== null && savedMode !== 'light' && savedMode !== 'dark') {
+      throw new Error('Saved appearance preference is invalid.');
+    }
+    return { mode: savedMode ?? 'light', error: '' };
+  } catch (cause) {
+    return {
+      mode: 'light',
+      error: cause instanceof Error ? cause.message : 'Saved appearance could not be loaded.',
+    };
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setCurrentMode] = useState<ThemeMode>('light');
-  const [error, setError] = useState('');
+  const [{ mode, error }, setState] = useState<ThemeState>(readInitialTheme);
 
   useEffect(() => {
-    try {
-      const savedMode = window.localStorage.getItem(STORAGE_KEY);
-      if (savedMode !== null && savedMode !== 'light' && savedMode !== 'dark') {
-        throw new Error('Saved appearance preference is invalid.');
-      }
-
-      const initialMode = savedMode ?? 'light';
-      document.documentElement.dataset.theme = initialMode;
-      setCurrentMode(initialMode);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Saved appearance could not be loaded.');
-    }
-  }, []);
+    document.documentElement.dataset.theme = mode;
+  }, [mode]);
 
   function setMode(nextMode: ThemeMode) {
     try {
       window.localStorage.setItem(STORAGE_KEY, nextMode);
       document.documentElement.dataset.theme = nextMode;
-      setCurrentMode(nextMode);
-      setError('');
+      setState({ mode: nextMode, error: '' });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Appearance preference could not be saved.');
+      setState((current) => ({
+        ...current,
+        error: cause instanceof Error ? cause.message : 'Appearance preference could not be saved.',
+      }));
     }
   }
 
