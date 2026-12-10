@@ -613,7 +613,8 @@ class ClaimService(
 			},
 			kycStatus = claimKycStatus(claim),
 			canSubmitFeedback = repair != null &&
-				(claim.status == ClaimStatus.SETTLED || claim.status == ClaimStatus.CLOSED) &&
+				(claim.status == ClaimStatus.GARAGE_ASSIGNED ||
+					claim.status == ClaimStatus.SETTLED || claim.status == ClaimStatus.CLOSED) &&
 				!garageFeedbackRepository.existsByClaimId(claim.id ?: 0L),
 			createdAt = claim.createdAt,
 			updatedAt = claim.updatedAt,

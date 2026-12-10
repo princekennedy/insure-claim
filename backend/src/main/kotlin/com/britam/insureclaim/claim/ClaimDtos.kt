@@ -93,7 +93,7 @@ fun progressOf(status: ClaimStatus): Int = when (status) {
 	ClaimStatus.UNDER_REVIEW -> 40
 	ClaimStatus.FRAUD_CHECK -> 50
 	ClaimStatus.APPROVED -> 62
-	ClaimStatus.GARAGE_ASSIGNED -> 72
+	ClaimStatus.GARAGE_ASSIGNED -> 100
 	ClaimStatus.IN_REPAIR -> 82
 	ClaimStatus.READY_FOR_PICKUP -> 92
 	ClaimStatus.SETTLED -> 98

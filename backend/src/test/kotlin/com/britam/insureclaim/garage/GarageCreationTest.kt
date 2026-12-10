@@ -11,6 +11,9 @@ import com.britam.insureclaim.policy.Policy
 import com.britam.insureclaim.policy.PolicyRepository
 import com.britam.insureclaim.role.Role
 import com.britam.insureclaim.security.AuthenticatedUser
+import com.britam.insureclaim.task.ClaimReviewTask
+import com.britam.insureclaim.task.ClaimReviewTaskRepository
+import com.britam.insureclaim.notification.StaffNotificationRepository
 import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserRepository
 import com.britam.insureclaim.vehicle.Vehicle
@@ -22,7 +25,11 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
 import org.springframework.http.MediaType
 import org.springframework.http.HttpMethod
 import org.springframework.mock.web.MockMultipartFile
@@ -42,6 +49,8 @@ import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.context.WebApplicationContext
+import org.springframework.mail.javamail.JavaMailSenderImpl
+import jakarta.mail.internet.MimeMessage
 
 @SpringBootTest(properties = [
 	"spring.datasource.url=jdbc:h2:mem:garage-creation;DB_CLOSE_DELAY=-1;NON_KEYWORDS=YEAR",
@@ -51,7 +60,9 @@ import org.springframework.web.context.WebApplicationContext
 	"spring.jpa.hibernate.ddl-auto=create-drop",
 	"spring.flyway.enabled=false",
 	"insureclaim.seed.enabled=false",
+	"insureclaim.mail.from-address=test@example.com",
 ])
+@Import(RecordingEmailConfiguration::class)
 @Transactional
 class GarageCreationTest(
 	@Autowired private val context: WebApplicationContext,
@@ -63,6 +74,9 @@ class GarageCreationTest(
 	@Autowired private val claims: ClaimRepository,
 	@Autowired private val jobs: RepairJobRepository,
 	@Autowired private val documents: ClaimDocumentRepository,
+	@Autowired private val reviewTasks: ClaimReviewTaskRepository,
+	@Autowired private val notifications: StaffNotificationRepository,
+	@Autowired private val emailSender: RecordingJavaMailSender,
 ) {
 	@Test
 	fun `approval defers the amount until a photographed claim is assigned with a quotation`() {
@@ -198,20 +212,22 @@ class GarageCreationTest(
 	}
 
 	@Test
-	fun `only the policyholder can rate a delivered garage repair`() {
+	fun `garage assignment completes claim and customer rating notifies its officer`() {
 		val customer = users.save(User(email = "rating-customer@example.com", role = Role.CUSTOMER.code))
-		val staff = users.save(User(email = "rating-staff@example.com", role = Role.AGENT.code))
+		val staff = users.save(User(email = "rating-staff@example.com", role = Role.OFFICER.code))
 		val vehicle = vehicles.save(Vehicle(owner = customer, registrationNumber = "RATING-VEHICLE", make = "A", model = "B", year = 2020))
 		val policy = policies.save(Policy(policyNumber = "RATING-POLICY", customer = customer, vehicle = vehicle))
 		val claim = claims.save(Claim(
 			claimNumber = "RATING-CLAIM", customer = customer, vehicle = vehicle,
-			policy = policy, status = ClaimStatus.SETTLED,
+			policy = policy, status = ClaimStatus.GARAGE_ASSIGNED,
 		))
 		val garage = garages.save(Garage(code = "GAR-RATING", name = "Workshop", address = "Main", city = "Colombo", contactPhone = "123"))
-		jobs.save(RepairJob(
+		val job = jobs.save(RepairJob(
 			claim = claim, garage = garage, referenceCode = "RJ-RATING",
-			status = RepairJobStatus.DELIVERED,
+			status = RepairJobStatus.ASSIGNED,
 		))
+		reviewTasks.save(ClaimReviewTask(claim = claim, assignee = staff))
+		emailSender.sentMessages.clear()
 		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
 		fun auth(actor: User): UsernamePasswordAuthenticationToken {
 			val principal = AuthenticatedUser(requireNotNull(actor.id), actor.email, actor.role, actor.fullName)
@@ -222,15 +238,56 @@ class GarageCreationTest(
 		mvc.perform(get("/api/v1/claims/${claim.id}").with(authentication(auth(customer))))
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.canSubmitFeedback").value(true))
+			.andExpect(jsonPath("$.summary.progressPercent").value(100))
+			.andExpect(jsonPath("$.nextStages").isEmpty)
+		mvc.perform(patch("/api/v1/claims/${claim.id}/status").with(authentication(auth(staff)))
+			.contentType(MediaType.APPLICATION_JSON).content("""{"status":"IN_REPAIR"}"""))
+			.andExpect(status().is4xxClientError)
+		assertTrue(service.jobForClaim(requireNotNull(claim.id), customer)!!.canSubmitFeedback)
 		mvc.perform(post("/api/v1/claims/${claim.id}/feedback").with(authentication(auth(staff)))
 			.contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isForbidden)
+		assertEquals("GARAGE_WORK_EXTERNAL", assertFailsWith<BusinessRuleException> {
+			service.updateJob(requireNotNull(job.id), UpdateRepairJobRequest(status = RepairJobStatus.ACCEPTED), staff)
+		}.code)
+		assertEquals("GARAGE_WORK_EXTERNAL", assertFailsWith<BusinessRuleException> {
+			service.cancelJob(requireNotNull(job.id), "Not needed", staff)
+		}.code)
 		mvc.perform(post("/api/v1/claims/${claim.id}/feedback").with(authentication(auth(customer)))
 			.contentType(MediaType.APPLICATION_JSON).content(body))
 			.andExpect(status().isCreated)
 		mvc.perform(get("/api/v1/claims/${claim.id}").with(authentication(auth(customer))))
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.canSubmitFeedback").value(false))
+			.andExpect(jsonPath("$.summary.status").value("GARAGE_ASSIGNED"))
+		assertFalse(service.jobForClaim(requireNotNull(claim.id), customer)!!.canSubmitFeedback)
+
+		mvc.perform(get("/api/v1/me/notifications").with(authentication(auth(staff))))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.unreadCount").value(1))
+			.andExpect(jsonPath("$.content[0].notificationType").value("GARAGE_FEEDBACK_RECEIVED"))
+			.andExpect(jsonPath("$.content[0].targetUrl").value("/garages/${garage.id}"))
+		mvc.perform(get("/api/v1/me/notifications").with(authentication(auth(customer))))
+			.andExpect(status().isForbidden)
+		val otherOfficer = users.save(User(email = "other-rating-officer@example.com", role = Role.OFFICER.code))
+		mvc.perform(get("/api/v1/me/notifications").with(authentication(auth(otherOfficer))))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.unreadCount").value(0))
+
+		val notificationId = requireNotNull(
+			notifications.findTop20ByRecipientIdOrderByCreatedAtDesc(requireNotNull(staff.id)).single().id,
+		)
+		mvc.perform(patch("/api/v1/me/notifications/$notificationId/read").with(authentication(auth(staff))))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.readAt").isNotEmpty)
+		mvc.perform(patch("/api/v1/me/notifications/$notificationId/read").with(authentication(auth(otherOfficer))))
+			.andExpect(status().isNotFound)
+		mvc.perform(get("/api/v1/me/notifications").with(authentication(auth(staff))))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.unreadCount").value(0))
+		assertEquals(1, emailSender.sentMessages.size)
+		assertEquals("rating-staff@example.com", emailSender.sentMessages.single().allRecipients.single().toString())
+		assertEquals("New garage feedback for claim RATING-CLAIM", emailSender.sentMessages.single().subject)
 
 		val uncollectedClaim = claims.save(Claim(
 			claimNumber = "RATING-NOT-COLLECTED", customer = customer, vehicle = vehicle,
@@ -243,5 +300,48 @@ class GarageCreationTest(
 		mvc.perform(get("/api/v1/claims/${uncollectedClaim.id}").with(authentication(auth(customer))))
 			.andExpect(status().isOk)
 			.andExpect(jsonPath("$.canSubmitFeedback").value(false))
+	}
+
+	@Test
+	fun `legacy settled claims remain eligible for garage feedback`() {
+		val customer = users.save(User(email = "legacy-rating-customer@example.com", role = Role.CUSTOMER.code))
+		val staff = users.save(User(email = "legacy-rating-officer@example.com", role = Role.OFFICER.code))
+		val vehicle = vehicles.save(Vehicle(owner = customer, registrationNumber = "LEGACY-RATING-VEHICLE", make = "A", model = "B", year = 2020))
+		val policy = policies.save(Policy(policyNumber = "LEGACY-RATING-POLICY", customer = customer, vehicle = vehicle))
+		val claim = claims.save(Claim(
+			claimNumber = "LEGACY-RATING-CLAIM", customer = customer, vehicle = vehicle,
+			policy = policy, status = ClaimStatus.SETTLED,
+		))
+		val garage = garages.save(Garage(code = "GAR-LEGACY-RATING", name = "Legacy Workshop", address = "Main", city = "Colombo", contactPhone = "123"))
+		jobs.save(RepairJob(
+			claim = claim, garage = garage, referenceCode = "RJ-LEGACY-RATING",
+			status = RepairJobStatus.DELIVERED,
+		))
+		reviewTasks.save(ClaimReviewTask(claim = claim, assignee = staff))
+		val mvc = MockMvcBuilders.webAppContextSetup(context).apply<DefaultMockMvcBuilder>(springSecurity()).build()
+		val principal = AuthenticatedUser(requireNotNull(customer.id), customer.email, customer.role, customer.fullName)
+		val auth = UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		val body = """{"customerServiceRating":5,"repairQualityRating":4,"recommendAgain":true}"""
+		mvc.perform(get("/api/v1/claims/${claim.id}").with(authentication(auth)))
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$.canSubmitFeedback").value(true))
+		mvc.perform(post("/api/v1/claims/${claim.id}/feedback").with(authentication(auth))
+			.contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isCreated)
+	}
+}
+
+@TestConfiguration
+class RecordingEmailConfiguration {
+	@Bean
+	@Primary
+	fun recordingJavaMailSender() = RecordingJavaMailSender()
+}
+
+class RecordingJavaMailSender : JavaMailSenderImpl() {
+	val sentMessages = mutableListOf<MimeMessage>()
+
+	override fun send(mimeMessage: MimeMessage) {
+		sentMessages += mimeMessage
 	}
 }

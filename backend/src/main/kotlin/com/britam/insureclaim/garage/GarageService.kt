@@ -12,6 +12,7 @@ import com.britam.insureclaim.common.ConflictException
 import com.britam.insureclaim.common.ForbiddenException
 import com.britam.insureclaim.common.NotFoundException
 import com.britam.insureclaim.common.PageResponse
+import com.britam.insureclaim.feedback.GarageFeedbackRepository
 import com.britam.insureclaim.security.GarageProperties
 import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserAccountService
@@ -36,6 +37,7 @@ class GarageService(
 	private val accountService: UserAccountService,
 	private val properties: GarageProperties,
 	private val claimDocuments: ClaimDocumentRepository,
+	private val garageFeedbackRepository: GarageFeedbackRepository,
 ) {
 	companion object {
 		private val log = LoggerFactory.getLogger(GarageService::class.java)
@@ -239,6 +241,12 @@ class GarageService(
 		requireStaff(actor, "Only insurer staff can update a repair job")
 
 		val job = requireJob(jobId)
+		if (job.claim.status == ClaimStatus.GARAGE_ASSIGNED) {
+			throw BusinessRuleException(
+				"Garage work is coordinated outside the claim system after assignment",
+				"GARAGE_WORK_EXTERNAL",
+			)
+		}
 		val from = job.status
 		if (from == request.status) {
 			throw ConflictException("The repair is already ${from.label.lowercase()}", "STATUS_UNCHANGED")
@@ -290,6 +298,12 @@ class GarageService(
 		requireStaff(actor, "Only insurer staff can cancel a repair job")
 
 		val job = requireJob(jobId)
+		if (job.claim.status == ClaimStatus.GARAGE_ASSIGNED) {
+			throw BusinessRuleException(
+				"Garage work is coordinated outside the claim system after assignment",
+				"GARAGE_WORK_EXTERNAL",
+			)
+		}
 		if (job.status.isFinished) {
 			throw ConflictException("This repair is already ${job.status.label.lowercase()}", "REPAIR_ALREADY_FINISHED")
 		}
@@ -319,8 +333,17 @@ class GarageService(
 		repairJobRepository.findByIdWithDetails(jobId)
 			.orElseThrow { NotFoundException("Repair job", jobId) }
 
-	private fun feedbackAllowed(claim: Claim): Boolean =
-		claim.status == ClaimStatus.SETTLED || claim.status == ClaimStatus.CLOSED
+	private fun feedbackAllowed(claim: Claim): Boolean {
+		if (
+			claim.status != ClaimStatus.GARAGE_ASSIGNED &&
+			claim.status != ClaimStatus.SETTLED &&
+			claim.status != ClaimStatus.CLOSED
+		) {
+			return false
+		}
+		val claimId = claim.id ?: return false
+		return !garageFeedbackRepository.existsByClaimId(claimId)
+	}
 
 	@Transactional
 	fun refreshGarageScore(garage: Garage) {

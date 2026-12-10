@@ -15,7 +15,7 @@ import java.math.BigDecimal
 import java.time.Instant
 
 /**
- * Customer rating of a completed repair. One per claim — a unique index on
+ * Customer rating of externally completed garage work. One per claim — a unique index on
  * `claim_id` enforces that a customer cannot review the same repair twice.
  */
 @Entity

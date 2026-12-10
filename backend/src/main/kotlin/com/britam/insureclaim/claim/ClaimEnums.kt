@@ -1,14 +1,13 @@
 package com.britam.insureclaim.claim
 
 /**
- * Lifecycle of a claim from submission to settlement.
+ * Lifecycle of a claim from submission through garage assignment.
  *
- * The happy path is:
- * `SUBMITTED -> KYC_PENDING -> UNDER_REVIEW -> APPROVED -> GARAGE_ASSIGNED ->
- *  IN_REPAIR -> READY_FOR_PICKUP -> SETTLED -> CLOSED`
+ * The current flow ends at `GARAGE_ASSIGNED`; the repair-related statuses remain
+ * available for claims created under the previous workflow.
  *
- * Terminal states are `REJECTED`, `CLOSED` and `WITHDRAWN`. Transitions out of
- * terminal states are refused by [ClaimStatus.canTransitionTo].
+ * Terminal states are `GARAGE_ASSIGNED`, `REJECTED`, `CLOSED` and `WITHDRAWN`.
+ * Transitions out of terminal states are refused by [ClaimStatus.canTransitionTo].
  */
 enum class ClaimStatus {
 	DRAFT,
@@ -26,7 +25,7 @@ enum class ClaimStatus {
 	WITHDRAWN;
 
 	val isTerminal: Boolean
-		get() = this == REJECTED || this == CLOSED || this == WITHDRAWN
+		get() = this == GARAGE_ASSIGNED || this == REJECTED || this == CLOSED || this == WITHDRAWN
 
 	/** Claims that still need insurer action. */
 	val isOpen: Boolean
@@ -34,7 +33,7 @@ enum class ClaimStatus {
 
 	/** Claims where money is still expected to move. */
 	val isAwaitingSettlement: Boolean
-		get() = this == APPROVED || this == GARAGE_ASSIGNED || this == IN_REPAIR || this == READY_FOR_PICKUP
+		get() = this == APPROVED || this == IN_REPAIR || this == READY_FOR_PICKUP
 
 	val isCustomerVisibleLabel: String
 		get() = when (this) {
@@ -83,8 +82,8 @@ enum class ClaimStatus {
 			KYC_PENDING to setOf(UNDER_REVIEW, WITHDRAWN, REJECTED),
 			UNDER_REVIEW to setOf(FRAUD_CHECK, REJECTED, APPROVED),
 			FRAUD_CHECK to setOf(APPROVED, REJECTED),
-APPROVED to setOf(GARAGE_ASSIGNED, REJECTED),
-			GARAGE_ASSIGNED to setOf(IN_REPAIR, REJECTED),
+			APPROVED to setOf(GARAGE_ASSIGNED, REJECTED),
+			GARAGE_ASSIGNED to emptySet(),
 			IN_REPAIR to setOf(READY_FOR_PICKUP),
 			READY_FOR_PICKUP to setOf(SETTLED, IN_REPAIR),
 			SETTLED to setOf(CLOSED),

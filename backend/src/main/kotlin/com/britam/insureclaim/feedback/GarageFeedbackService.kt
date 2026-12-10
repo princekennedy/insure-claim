@@ -15,6 +15,7 @@ import com.britam.insureclaim.garage.GarageService
 import com.britam.insureclaim.garage.RepairJobRepository
 import com.britam.insureclaim.garage.toPublicResponse
 import com.britam.insureclaim.garage.toStaffResponse
+import com.britam.insureclaim.notification.StaffNotificationService
 import com.britam.insureclaim.role.Role
 import com.britam.insureclaim.user.User
 import org.slf4j.LoggerFactory
@@ -32,6 +33,7 @@ class GarageFeedbackService(
 	private val repairJobRepository: RepairJobRepository,
 	private val claimRepository: ClaimRepository,
 	private val garageService: GarageService,
+	private val staffNotificationService: StaffNotificationService,
 ) {
 	companion object {
 		private val log = LoggerFactory.getLogger(GarageFeedbackService::class.java)
@@ -54,20 +56,24 @@ class GarageFeedbackService(
 		val claim = claimRepository.findByIdWithDetails(claimId)
 			.orElseThrow { NotFoundException("Claim", claimId) }
 		if (claim.customer.id != actor.id || actor.role != Role.CUSTOMER.code) {
-			throw ForbiddenException("Only the policyholder can rate this repair")
+			throw ForbiddenException("Only the policyholder can rate the assigned garage")
 		}
 		if (feedbackRepository.existsByClaimId(claimId)) {
-			throw ConflictException("You have already reviewed this repair", "FEEDBACK_ALREADY_SUBMITTED")
+			throw ConflictException("You have already rated this garage", "FEEDBACK_ALREADY_SUBMITTED")
 		}
 
 		val job = repairJobRepository.findByClaimId(claimId).orElse(null)
 			?: throw BusinessRuleException(
-				"This claim was not repaired at a panel garage, so there is nothing to rate",
+				"This claim has no garage assignment to rate",
 				"NO_REPAIR_JOB",
 			)
-		if (claim.status != ClaimStatus.SETTLED && claim.status != ClaimStatus.CLOSED) {
+		if (
+			claim.status != ClaimStatus.GARAGE_ASSIGNED &&
+			claim.status != ClaimStatus.SETTLED &&
+			claim.status != ClaimStatus.CLOSED
+		) {
 			throw BusinessRuleException(
-				"You can rate the garage once you have collected the vehicle",
+				"Garage feedback is available after a garage has been assigned",
 				"CLAIM_NOT_SETTLED",
 			)
 		}
@@ -89,6 +95,7 @@ class GarageFeedbackService(
 		)
 		val saved = feedbackRepository.save(feedback)
 		recomputeGarage(job.garage)
+		staffNotificationService.notifyGarageFeedback(claim, job.garage, saved)
 
 		log.info(
 			"Feedback {} recorded for garage {} (overall {}) by {}",
