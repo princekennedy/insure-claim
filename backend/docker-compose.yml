@@ -8,6 +8,7 @@
     depends_on:
       - minio
     environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the environment or backend/.env}
       EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
       EMAIL_PORT: ${EMAIL_PORT:-587}
       EMAIL_USER: ${EMAIL_USER:-}

@@ -217,6 +217,7 @@ class ClaimService(
 			rejectedClaims = counts[ClaimStatus.REJECTED] ?: 0,
 			totalClaimedAmount = claimRepository.sumEstimated(),
 			totalSettledAmount = claimRepository.sumApprovedByStatus(ClaimStatus.SETTLED),
+			totalAgreedRepairAmount = repairJobRepository.sumApprovedExcludingStatus(RepairJobStatus.CANCELLED),
 		)
 	}
 

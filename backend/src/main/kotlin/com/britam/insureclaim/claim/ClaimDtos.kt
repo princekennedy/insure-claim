@@ -18,6 +18,7 @@ data class ClaimDashboardSummary(
 	val rejectedClaims: Long,
 	val totalClaimedAmount: BigDecimal,
 	val totalSettledAmount: BigDecimal,
+	val totalAgreedRepairAmount: BigDecimal,
 )
 
 @Schema(name = "FileClaimRequest", description = "Everything needed to submit a new claim")

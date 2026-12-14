@@ -17,6 +17,11 @@ import com.britam.insureclaim.common.BadRequestException
 import com.britam.insureclaim.common.ConflictException
 import com.britam.insureclaim.common.ForbiddenException
 import com.britam.insureclaim.common.GlobalExceptionHandler
+import com.britam.insureclaim.garage.Garage
+import com.britam.insureclaim.garage.GarageRepository
+import com.britam.insureclaim.garage.RepairJob
+import com.britam.insureclaim.garage.RepairJobRepository
+import com.britam.insureclaim.garage.RepairJobStatus
 import com.britam.insureclaim.policy.Policy
 import com.britam.insureclaim.policy.PolicyRepository
 import com.britam.insureclaim.role.Role
@@ -68,6 +73,8 @@ class ClaimReviewTaskTest(
 	@Autowired private val policies: PolicyRepository,
 	@Autowired private val claims: ClaimRepository,
 	@Autowired private val claimService: ClaimService,
+	@Autowired private val garages: GarageRepository,
+	@Autowired private val repairJobs: RepairJobRepository,
 	@Autowired private val accountService: UserAccountService,
 	@Autowired private val claimController: ClaimController,
 	@Autowired private val statusEvents: ClaimStatusEventRepository,
@@ -101,6 +108,22 @@ class ClaimReviewTaskTest(
 		))
 		claims.flush()
 		assertEquals(6L, accountService.customerSummary(customerId).acceptedClaims)
+
+		val officer = user("accepted-officer", Role.OFFICER.code)
+		val principal = AuthenticatedUser(requireNotNull(officer.id), officer.email, officer.role, officer.fullName)
+		SecurityContextHolder.getContext().authentication =
+			UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
+		try {
+			val mvc = MockMvcBuilders.standaloneSetup(claimController).setControllerAdvice(GlobalExceptionHandler()).build()
+			mvc.perform(get("/api/v1/claims")
+				.param("status", "APPROVED", "GARAGE_ASSIGNED", "IN_REPAIR", "READY_FOR_PICKUP", "SETTLED", "CLOSED")
+				.param("size", "1"))
+				.andExpect(status().isOk)
+				.andExpect(jsonPath("$.totalElements").value(7))
+				.andExpect(jsonPath("$.content.length()").value(1))
+		} finally {
+			SecurityContextHolder.clearContext()
+		}
 	}
 
 	@Test
@@ -146,6 +169,7 @@ class ClaimReviewTaskTest(
 		val empty = claimService.dashboardSummary(officer)
 		assertEquals(0L, empty.totalClaims)
 		assertEquals(0, empty.totalClaimedAmount.compareTo(BigDecimal.ZERO))
+		assertEquals(0, empty.totalAgreedRepairAmount.compareTo(BigDecimal.ZERO))
 
 		val claim = reviewTask().claim
 		claim.estimatedAmount = BigDecimal("100.00")
@@ -173,9 +197,35 @@ class ClaimReviewTaskTest(
 				.andExpect(jsonPath("$.rejectedClaims").value(1))
 				.andExpect(jsonPath("$.totalClaimedAmount").value(300))
 				.andExpect(jsonPath("$.totalSettledAmount").value(150))
+				.andExpect(jsonPath("$.totalAgreedRepairAmount").value(0))
 		} finally {
 			SecurityContextHolder.clearContext()
 		}
+	}
+
+	@Test
+	fun `staff dashboard sums agreed amounts for non-cancelled repair jobs`() {
+		val officer = user("agreed-officer", Role.OFFICER.code)
+		val initialClaim = reviewTask().claim
+		val garage = garages.save(Garage(code = "AGREED", name = "Agreed Garage", address = "Road", city = "City", contactPhone = "123"))
+		fun addJob(index: Int, status: RepairJobStatus, amount: String?) {
+			val claim = if (index == 0) initialClaim else claims.save(Claim(
+				claimNumber = "AGREED-$index", customer = initialClaim.customer,
+				vehicle = initialClaim.vehicle, policy = initialClaim.policy,
+			))
+			repairJobs.save(RepairJob(
+				claim = claim, garage = garage, referenceCode = "AGREED-$index",
+				status = status, approvedAmount = amount?.let(::BigDecimal),
+			))
+			repairJobs.flush()
+		}
+
+		addJob(0, RepairJobStatus.ASSIGNED, "100.25")
+		assertEquals(0, claimService.dashboardSummary(officer).totalAgreedRepairAmount.compareTo(BigDecimal("100.25")))
+		addJob(1, RepairJobStatus.DELIVERED, "50.50")
+		addJob(2, RepairJobStatus.CANCELLED, "999.00")
+		addJob(3, RepairJobStatus.IN_REPAIR, null)
+		assertEquals(0, claimService.dashboardSummary(officer).totalAgreedRepairAmount.compareTo(BigDecimal("150.75")))
 	}
 
 	@Test

@@ -5,6 +5,7 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.Optional
 
@@ -53,6 +54,9 @@ interface GarageRepository : JpaRepository<Garage, Long> {
 interface RepairJobRepository : JpaRepository<RepairJob, Long> {
 
 	fun findByClaimId(claimId: Long): Optional<RepairJob>
+
+	@Query("SELECT COALESCE(SUM(j.approvedAmount), 0) FROM RepairJob j WHERE j.status <> :excludedStatus")
+	fun sumApprovedExcludingStatus(@Param("excludedStatus") excludedStatus: RepairJobStatus): BigDecimal
 
 	/** Batch variant so list endpoints do not issue one query per claim. */
 	@Query(
