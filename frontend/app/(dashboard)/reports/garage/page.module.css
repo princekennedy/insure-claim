@@ -33,12 +33,14 @@
 .legend { display: flex; align-items: center; gap: 7px; margin-top: 24px; color: var(--theme-text-secondary); font-size: 0.75rem; font-weight: 600; }
 .blueDot, .statusDot { display: inline-block; flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; }
 .blueDot { background: var(--report-blue); }
-.garageList { display: grid; gap: 17px; margin-top: 19px; }
-.garageLabel { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 7px; font-size: 0.82rem; }
-.garageLabel span { overflow-wrap: anywhere; }
-.garageLabel strong, .statusList strong { font-variant-numeric: tabular-nums; }
-.track { height: 7px; overflow: hidden; border-radius: 4px; background: var(--theme-surface-hover); }
-.bar { height: 100%; border-radius: inherit; background: var(--report-blue); }
+.garageContent { display: flex; align-items: center; gap: 20px; min-height: 250px; padding-top: 16px; }
+.garageChart { flex: 0 0 190px; height: 190px; }
+.garageList { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.garageList li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--theme-border); font-size: 0.8rem; }
+.garageList li:last-child { border-bottom: 0; }
+.garageName { display: flex; align-items: baseline; gap: 9px; min-width: 0; color: var(--theme-text-secondary); }
+.garageName span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.garageList strong, .statusList strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .statusContent { display: flex; align-items: center; gap: 20px; min-height: 250px; }
 .donut { position: relative; flex: 0 0 190px; height: 190px; }
 .donutCenter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
@@ -68,6 +70,9 @@
   .metrics { grid-template-columns: 1fr; }
   .metric { min-height: 0; }
   .panel { padding: 20px; }
+  .garageContent { flex-direction: column; align-items: stretch; gap: 0; }
+  .garageChart { flex-basis: auto; width: 190px; align-self: center; }
+  .garageList { margin-top: 8px; }
   .statusContent { flex-direction: column; align-items: stretch; gap: 0; padding: 16px 0 0; }
   .donut { flex-basis: auto; width: 190px; align-self: center; }
   .statusList { margin-top: 8px; }

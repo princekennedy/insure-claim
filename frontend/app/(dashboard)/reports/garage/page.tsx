@@ -17,6 +17,8 @@ import { ReportExportActions } from '@/lib/components/reports/report-export-acti
 import { buildGarageReport, loadGarageReportJobs } from './garage-report';
 import styles from './page.module.css';
 
+const garageColors = ['#1764a3', '#3c83ba', '#79afd2', '#24537a', '#a8cee4', '#508fa8', '#376b9c', '#87b9b9'];
+
 export default function GaragePerformanceReportPage() {
   const [report, setReport] = useState<ReturnType<typeof buildGarageReport> | null>(null);
   const [error, setError] = useState('');
@@ -32,7 +34,6 @@ export default function GaragePerformanceReportPage() {
 
   const avgRating = report?.avgRating == null ? 'Not available' : `${report.avgRating.toFixed(1)}/5`;
   const totalJobs = report?.regionData.reduce((sum, region) => sum + region.value, 0) ?? 0;
-  const maxGarageJobs = Math.max(0, ...(report?.garageData.map((garage) => garage.repairs) ?? []));
 
   return (
     <div className={styles.page}>
@@ -89,13 +90,26 @@ export default function GaragePerformanceReportPage() {
               {report.garageData.length ? (
                 <>
                   <div className={styles.legend}><span className={styles.blueDot} /> Jobs assigned</div>
-                  <div className={styles.garageList}>
-                    {report.garageData.map((garage, index) => (
-                      <div className={styles.garageRow} key={`${garage.name}-${index}`}>
-                        <div className={styles.garageLabel}><span>{garage.name}</span><strong>{garage.repairs.toLocaleString()}</strong></div>
-                        <div className={styles.track} aria-hidden="true"><div className={styles.bar} style={{ width: `${(garage.repairs / maxGarageJobs) * 100}%` }} /></div>
-                      </div>
-                    ))}
+                  <div className={styles.garageContent}>
+                    <div className={styles.garageChart} aria-hidden="true">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={report.garageData} dataKey="repairs" nameKey="name" outerRadius="90%" startAngle={90} endAngle={-270} stroke="var(--theme-surface)" strokeWidth={2}>
+                            {report.garageData.map((_, index) => <Cell key={index} fill={garageColors[index % garageColors.length]} />)}
+                          </Pie>
+                          <Tooltip
+                            contentStyle={{ backgroundColor: 'var(--theme-surface)', borderColor: 'var(--theme-border)', color: 'var(--theme-text-primary)' }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <ul className={styles.garageList} aria-label="Jobs by garage counts">
+                      {report.garageData.map((garage, index) => (
+                        <li key={index}>
+                          <span className={styles.garageName}><span className={styles.statusDot} style={{ backgroundColor: garageColors[index % garageColors.length] }} aria-hidden="true" /><span>{garage.name}</span></span>
+                          <strong>{garage.repairs.toLocaleString()}</strong>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </>
               ) : <div className={styles.chartEmpty}>No garage assignments to display.</div>}
