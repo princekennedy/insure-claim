@@ -13,6 +13,7 @@ import com.britam.insureclaim.feedback.GarageFeedbackRepository
 import com.britam.insureclaim.kyc.KycDocumentType
 import com.britam.insureclaim.kyc.KycStatus
 import com.britam.insureclaim.kyc.KycVerificationRepository
+import com.britam.insureclaim.notification.mail.NotificationEmailService
 import com.britam.insureclaim.policy.PolicyStatus
 import com.britam.insureclaim.settings.SettingService
 import com.britam.insureclaim.storage.FileStorageService
@@ -64,6 +65,7 @@ class ClaimService(
 	private val settingService: SettingService,
 	private val claimReviewTaskRepository: ClaimReviewTaskRepository,
 	private val garageFeedbackRepository: GarageFeedbackRepository,
+	private val notificationEmailService: NotificationEmailService,
 ) {
 
 	private val log = LoggerFactory.getLogger(javaClass)
@@ -174,6 +176,9 @@ class ClaimService(
 		addDocument(saved, policeReport, ClaimDocumentType.POLICE_REPORT, customer)
 
 		issueTrackingToken(saved)
+		sendClaimEmailSafely("claim-submitted", customer.email) {
+			notificationEmailService.sendClaimSubmitted(customer, saved)
+		}
 		log.info("Filed claim {} for customer {}", saved.claimNumber, customer.id)
 		return saved
 	}
@@ -346,6 +351,12 @@ class ClaimService(
 		)
 		val saved = claimRepository.save(claim)
 		persistTimeline(saved)
+		if (customerVisible) {
+			val recipient = saved.customer
+			sendClaimEmailSafely("claim-status", recipient.email) {
+				notificationEmailService.sendClaimStatusUpdate(recipient, saved, from, target, note)
+			}
+		}
 		log.info("Claim {} moved {} -> {} by {}", saved.claimNumber, from, target, actor.email)
 		return saved
 	}
@@ -700,6 +711,14 @@ class ClaimService(
 				event.claim = claim
 				statusEventRepository.save(event)
 			}
+		}
+	}
+
+	private fun sendClaimEmailSafely(kind: String, email: String, block: () -> Unit) {
+		try {
+			block()
+		} catch (ex: Exception) {
+			log.warn("Could not send {} email to {}: {}", kind, email, ex.message)
 		}
 	}
 

@@ -29,6 +29,21 @@ export interface ResetPasswordRequest {
   newPassword: string;
 }
 
+export interface ForgotPasswordOtpRequest {
+  email: string;
+}
+
+export interface VerifyPasswordOtpRequest {
+  email: string;
+  otp: string;
+}
+
+export interface ResetPasswordWithOtpRequest {
+  email: string;
+  otp: string;
+  newPassword: string;
+}
+
 export interface VerifyEmailRequest {
   token: string;
 }

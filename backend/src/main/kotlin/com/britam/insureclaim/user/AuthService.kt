@@ -4,6 +4,7 @@ import com.britam.insureclaim.common.BusinessRuleException
 import com.britam.insureclaim.common.ConflictException
 import com.britam.insureclaim.common.NotFoundException
 import com.britam.insureclaim.common.UnauthorizedException
+import com.britam.insureclaim.notification.mail.NotificationEmailService
 import com.britam.insureclaim.security.JwtService
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
@@ -12,6 +13,7 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
@@ -28,6 +30,8 @@ class AuthService(
 	private val rolePermissionRepository: com.britam.insureclaim.role.RolePermissionRepository,
 	private val passwordResetEmailService: PasswordResetEmailService,
 	private val emailVerificationEmailService: EmailVerificationEmailService,
+	private val passwordResetOtpRepository: PasswordResetOtpRepository,
+	private val notificationEmailService: NotificationEmailService,
 ) {
 
 	private val log = LoggerFactory.getLogger(javaClass)
@@ -35,6 +39,9 @@ class AuthService(
 	private val maxFailedAttempts = 5
 	private val lockoutDuration: Duration = Duration.ofMinutes(15)
 	private val emailVerificationTtl: Duration = Duration.ofHours(24)
+	private val otpTtl: Duration = Duration.ofMinutes(10)
+	private val otpMaxAttempts = 5
+	private val secureRandom = SecureRandom()
 
 	private fun getCustomerRole(): String = "CUSTOMER"
 
@@ -60,6 +67,7 @@ class AuthService(
 		val saved = userRepository.save(user)
 		log.info("Registered new customer {}", saved.id)
 		sendVerificationEmailSafely(saved, verificationToken)
+		sendNotificationSafely("welcome", saved.email) { notificationEmailService.sendWelcome(saved) }
 		return issueTokenPair(saved)
 	}
 
@@ -146,8 +154,69 @@ class AuthService(
 		user.resetToken = token
 		user.resetTokenExpiresAt = Instant.now().plus(Duration.ofHours(1))
 		userRepository.save(user)
-		passwordResetEmailService.sendResetLink(user.email, token)
-		log.info("Sent password reset email for user {}", user.id)
+		try {
+			passwordResetEmailService.sendResetLink(user.email, token)
+			log.info("Sent password reset email for user {}", user.id)
+		} catch (ex: Exception) {
+			log.warn("Could not send password reset email for user {}: {}", user.id, ex.message)
+		}
+	}
+
+	fun requestPasswordResetOtp(request: ForgotPasswordOtpRequest) {
+		val email = request.email.trim().lowercase(Locale.ROOT)
+		val user = userRepository.findByEmailIgnoreCase(email).orElse(null) ?: return
+		passwordResetOtpRepository.deleteByEmail(email)
+		val otp = (secureRandom.nextInt(900000) + 100000).toString()
+		passwordResetOtpRepository.save(
+			PasswordResetOtp(
+				user = user,
+				email = email,
+				otpHash = hashToken(otp),
+				expiresAt = Instant.now().plus(otpTtl),
+			),
+		)
+		try {
+			notificationEmailService.sendPasswordResetOtp(email, otp, otpTtl.toMinutes())
+			log.info("Sent password reset OTP for user {}", user.id)
+		} catch (ex: Exception) {
+			log.warn("Could not send password reset OTP for user {}: {}", user.id, ex.message)
+		}
+	}
+
+	fun verifyPasswordResetOtp(request: VerifyPasswordOtpRequest) {
+		resolveValidOtp(request.email, request.otp, consume = false)
+	}
+
+	fun resetPasswordWithOtp(request: ResetPasswordWithOtpRequest) {
+		val otp = resolveValidOtp(request.email, request.otp, consume = true)
+		val user = otp.user
+		validatePasswordStrength(request.newPassword)
+		user.password = passwordEncoder.encode(request.newPassword)!!
+		user.resetToken = null
+		user.resetTokenExpiresAt = null
+		userRepository.save(user)
+		refreshTokenRepository.findActiveByUser(user.id ?: 0L).forEach { it.revoke() }
+		log.info("User {} reset their password via OTP", user.id)
+	}
+
+	private fun resolveValidOtp(emailRaw: String, otp: String, consume: Boolean): PasswordResetOtp {
+		val email = emailRaw.trim().lowercase(Locale.ROOT)
+		val record = passwordResetOtpRepository.findTopByEmailOrderByCreatedAtDesc(email)
+			?: throw BusinessRuleException("Invalid or expired reset code", "INVALID_RESET_OTP")
+		val now = Instant.now()
+		if (record.isConsumed() || record.isExpired(now) || record.attempts >= otpMaxAttempts) {
+			throw BusinessRuleException("Invalid or expired reset code", "INVALID_RESET_OTP")
+		}
+		if (record.otpHash != hashToken(otp.trim())) {
+			record.attempts += 1
+			passwordResetOtpRepository.save(record)
+			throw BusinessRuleException("Invalid or expired reset code", "INVALID_RESET_OTP")
+		}
+		if (consume) {
+			record.consumedAt = now
+			passwordResetOtpRepository.save(record)
+		}
+		return record
 	}
 
 	fun resetPassword(request: ResetPasswordRequest) {
@@ -208,6 +277,14 @@ class AuthService(
 		}
 	}
 
+	private fun sendNotificationSafely(kind: String, email: String, block: () -> Unit) {
+		try {
+			block()
+		} catch (ex: Exception) {
+			log.warn("Could not send {} email to {}: {}", kind, email, ex.message)
+		}
+	}
+
 	@Transactional(readOnly = true)
 	fun findById(id: Long): User =
 		userRepository.findById(id).orElseThrow { NotFoundException("User", id) }
@@ -261,6 +338,7 @@ class AuthService(
 			),
 		)
 		log.info("Admin created user {} with role {}", email, roleCode)
+		sendNotificationSafely("admin-user-created", user.email) { notificationEmailService.sendAccountCreatedByAdmin(user) }
 		return user
 	}
 

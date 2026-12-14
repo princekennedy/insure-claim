@@ -96,6 +96,32 @@ class AuthController(
 		return ResponseEntity.noContent().build()
 	}
 
+	@Operation(summary = "Request a password reset OTP code")
+	@PostMapping("/forgot-password/otp")
+	@SecurityRequirements
+	@Auditable(action = "AUTH_PASSWORD_FORGOT_OTP", description = "Requested a password reset OTP")
+	fun forgotPasswordOtp(@Valid @RequestBody request: ForgotPasswordOtpRequest): ResponseEntity<Void> {
+		authService.requestPasswordResetOtp(request)
+		return ResponseEntity.noContent().build()
+	}
+
+	@Operation(summary = "Verify a password reset OTP code")
+	@PostMapping("/forgot-password/otp/verify")
+	@SecurityRequirements
+	fun verifyForgotPasswordOtp(@Valid @RequestBody request: VerifyPasswordOtpRequest): ResponseEntity<Void> {
+		authService.verifyPasswordResetOtp(request)
+		return ResponseEntity.noContent().build()
+	}
+
+	@Operation(summary = "Reset password using an OTP code")
+	@PostMapping("/reset-password/otp")
+	@SecurityRequirements
+	@Auditable(action = "AUTH_PASSWORD_RESET_OTP", description = "Reset a password with OTP")
+	fun resetPasswordWithOtp(@Valid @RequestBody request: ResetPasswordWithOtpRequest): ResponseEntity<Void> {
+		authService.resetPasswordWithOtp(request)
+		return ResponseEntity.noContent().build()
+	}
+
 	@Operation(summary = "Reset password using a token")
 	@PostMapping("/reset-password")
 	@Auditable(action = "AUTH_PASSWORD_RESET", description = "Reset a password with a token")

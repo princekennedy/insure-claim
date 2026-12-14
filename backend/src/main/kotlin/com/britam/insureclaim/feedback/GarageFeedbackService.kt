@@ -16,6 +16,7 @@ import com.britam.insureclaim.garage.RepairJobRepository
 import com.britam.insureclaim.garage.toPublicResponse
 import com.britam.insureclaim.garage.toStaffResponse
 import com.britam.insureclaim.notification.StaffNotificationService
+import com.britam.insureclaim.notification.mail.NotificationEmailService
 import com.britam.insureclaim.role.Role
 import com.britam.insureclaim.user.User
 import org.slf4j.LoggerFactory
@@ -34,6 +35,7 @@ class GarageFeedbackService(
 	private val claimRepository: ClaimRepository,
 	private val garageService: GarageService,
 	private val staffNotificationService: StaffNotificationService,
+	private val notificationEmailService: NotificationEmailService,
 ) {
 	companion object {
 		private val log = LoggerFactory.getLogger(GarageFeedbackService::class.java)
@@ -96,6 +98,11 @@ class GarageFeedbackService(
 		val saved = feedbackRepository.save(feedback)
 		recomputeGarage(job.garage)
 		staffNotificationService.notifyGarageFeedback(claim, job.garage, saved)
+		try {
+			notificationEmailService.sendFeedbackReceived(actor, claim.claimNumber, job.garage.name, saved.overallRating)
+		} catch (ex: Exception) {
+			log.warn("Could not send feedback confirmation to {}: {}", actor.email, ex.message)
+		}
 
 		log.info(
 			"Feedback {} recorded for garage {} (overall {}) by {}",

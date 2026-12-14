@@ -6,6 +6,9 @@ import type {
   ChangePasswordRequest,
   ForgotPasswordRequest,
   ResetPasswordRequest,
+  ForgotPasswordOtpRequest,
+  VerifyPasswordOtpRequest,
+  ResetPasswordWithOtpRequest,
   VerifyEmailRequest,
   ResendVerificationRequest,
   TokenResponse,
@@ -80,6 +83,27 @@ export async function forgotPassword(data: ForgotPasswordRequest): Promise<void>
 
 export async function resetPassword(data: ResetPasswordRequest): Promise<void> {
   await request('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function requestPasswordResetOtp(data: ForgotPasswordOtpRequest): Promise<void> {
+  await request('/auth/forgot-password/otp', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function verifyPasswordResetOtp(data: VerifyPasswordOtpRequest): Promise<void> {
+  await request('/auth/forgot-password/otp/verify', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function resetPasswordWithOtp(data: ResetPasswordWithOtpRequest): Promise<void> {
+  await request('/auth/reset-password/otp', {
     method: 'POST',
     body: JSON.stringify(data),
   });
