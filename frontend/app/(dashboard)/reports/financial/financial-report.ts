@@ -19,6 +19,15 @@ function add(a: number, b: number): number {
   return result;
 }
 
+export function sumAgreedRepairAmounts(jobs: RepairJobResponse[]): number {
+  let total = 0;
+  for (const job of jobs) {
+    if (job.status === 'CANCELLED' || job.approvedAmount === null) continue;
+    total = add(total, cents(job.approvedAmount, 'approved repair amount'));
+  }
+  return total / 100;
+}
+
 function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
@@ -36,7 +45,6 @@ export function buildFinancialReport(claims: ClaimSummaryResponse[], jobs: Repai
     };
   });
   const garages = new Map<number, { name: string; jobs: number; agreed: number; excess: number; insurer: number }>();
-  let agreed = 0;
   let excess = 0;
   let insurer = 0;
   let missingAmounts = 0;
@@ -55,7 +63,6 @@ export function buildFinancialReport(claims: ClaimSummaryResponse[], jobs: Repai
     const date = new Date(job.assignedAt);
     if (Number.isNaN(date.getTime())) throw new Error('Invalid garage assignment date in financial data');
 
-    agreed = add(agreed, repair);
     excess = add(excess, contribution);
     insurer = add(insurer, share);
     const month = months.find((entry) => entry.key === monthKey(date));
@@ -73,7 +80,7 @@ export function buildFinancialReport(claims: ClaimSummaryResponse[], jobs: Repai
   }
 
   return {
-    agreed: agreed / 100,
+    agreed: sumAgreedRepairAmounts(jobs),
     excess: excess / 100,
     insurer: insurer / 100,
     missingAmounts,

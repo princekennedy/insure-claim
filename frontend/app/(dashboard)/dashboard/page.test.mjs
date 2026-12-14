@@ -12,6 +12,10 @@ test('staff dashboard loads summary and shows a retryable error instead of zero 
   let effect;
   let fail = true;
   let summaryCalls = 0;
+  let agreedAmount = 375;
+  let jobLoads = 0;
+  let failJobs = false;
+  const claimCalls = [];
   const previousWindow = globalThis.window;
   globalThis.window = { setTimeout: (callback) => setImmediate(callback) };
   t.after(() => { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; });
@@ -33,11 +37,20 @@ test('staff dashboard loads summary and shows a retryable error instead of zero 
       getClaimDashboardSummary: async () => {
         summaryCalls++;
         if (fail) throw new Error('Backend unavailable');
-        return { totalClaims: 7, openClaims: 3, settledClaims: 2, rejectedClaims: 1, totalClaimedAmount: 500, totalSettledAmount: 250 };
+        return { totalClaims: 7, openClaims: 3, settledClaims: 2, rejectedClaims: 1, totalClaimedAmount: 500, totalSettledAmount: 250, totalAgreedRepairAmount: agreedAmount };
       },
-      getClaims: async () => ({ content: [] }),
+      getClaims: async (...args) => {
+        claimCalls.push(args);
+        return { content: [], totalElements: args[2] ? 4 : 7 };
+      },
     },
     '@/lib/types/claim': { formatCurrency: (value) => String(value), formatDate: (value) => value },
+    '../reports/garage/garage-report': { loadGarageReportJobs: async () => {
+      jobLoads++;
+      if (failJobs) throw new Error('Repair jobs unavailable');
+      return [{ approvedAmount: 650 }];
+    } },
+    '../reports/financial/financial-report': { sumAgreedRepairAmounts: (jobs) => jobs[0].approvedAmount },
     './dashboard.module.css': { default: {} },
   };
   const source = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8');
@@ -74,6 +87,32 @@ test('staff dashboard loads summary and shows a retryable error instead of zero 
   assert.equal(summaryCalls, 2);
   assert.equal(find(tree, (node) => node.props?.title === 'Total Claims').props.value, 7);
   assert.equal(find(tree, (node) => node.props?.title === 'Open Claims').props.value, 3);
-  assert.ok(find(tree, (node) => node.props?.children === '250'));
+  assert.equal(find(tree, (node) => node.props?.title === 'Accepted').props.value, 4);
+  assert.equal(find(tree, (node) => node.props?.title === 'Settled'), undefined);
+  assert.deepEqual(claimCalls[1], [0, 1, { status: [
+    'APPROVED', 'GARAGE_ASSIGNED', 'IN_REPAIR', 'READY_FOR_PICKUP', 'SETTLED', 'CLOSED',
+  ] }]);
+  assert.ok(find(tree, (node) => node.props?.children === 'Total Agreed Repair Amount'));
+  assert.ok(find(tree, (node) => node.props?.children === '375'));
+  assert.equal(find(tree, (node) => node.props?.children === 'Total Settled'), undefined);
+  assert.equal(find(tree, (node) => node.props?.children === 'Total Claimed'), undefined);
+  assert.equal(jobLoads, 0);
+  cleanup();
+
+  agreedAmount = undefined;
+  render();
+  cleanup = effect();
+  await flush();
+  tree = render();
+  assert.ok(find(tree, (node) => node.props?.children === '650'));
+  assert.equal(jobLoads, 1);
+  cleanup();
+
+  failJobs = true;
+  render();
+  cleanup = effect();
+  await flush();
+  tree = render();
+  assert.equal(find(tree, (node) => node.type === 'Alert').props.children, 'Repair jobs unavailable');
   cleanup();
 });

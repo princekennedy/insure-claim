@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import postcss from 'postcss';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
@@ -43,7 +44,7 @@ function setup() {
       getClaims: (page, size, filters) => new Promise((resolve, reject) => requests.push({ page, size, filters, resolve, reject })),
     },
     '@/lib/types/claim': { CLAIM_STATUS_LABELS: { SUBMITTED: 'Submitted' }, formatCurrency: String, formatDateTime: String },
-    './claims.module.css': { default: {} },
+    './claims.module.css': { default: new Proxy({}, { get: (_, key) => key }) },
   };
   const source = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
@@ -184,5 +185,85 @@ test('failed searches retain prior results and retry the applied filter without 
   await flush();
   assert.ok(ui.find(ui.render(), (node) => node.props?.href === '/claims/2'));
   assert.equal(ui.find(ui.render(), (node) => node.props?.href === '/claims/1'), undefined);
+  ui.cleanup();
+});
+
+test('claim table retains detail links, status, garage, amounts and progress', async () => {
+  const ui = setup();
+  await flush();
+  ui.requests[0].resolve({
+    content: [{ ...claim(7), incidentType: 'WINDSCREEN_DAMAGE', garageName: 'Central Garage', estimatedAmount: 0, approvedAmount: 1200, progressPercent: 65 }],
+    totalElements: 1,
+    last: true,
+  });
+  await flush();
+  const tree = ui.render();
+  assert.ok(ui.find(tree, (node) => node.type === 'table'));
+  assert.ok(ui.find(tree, (node) => node.props?.href === '/claims/7' && node.props.children === 'CLM-7'));
+  assert.ok(ui.find(tree, (node) => node.type === 'Badge' && node.props.children === 'Submitted'));
+  assert.ok(ui.find(tree, (node) => node.props?.children === 'Central Garage'));
+  assert.ok(ui.find(tree, (node) => node.type === 'ProgressBar' && node.props.value === 65));
+  assert.ok(ui.find(tree, (node) => node.type === 'span' && node.props.children?.join?.('') === 'Estimated: 0'));
+  assert.ok(ui.find(tree, (node) => node.type === 'span' && node.props.children?.join?.('') === 'Approved: 1200'));
+  assert.ok(ui.find(tree, (node) => node.props?.children === 'windscreen damage'));
+  ui.cleanup();
+});
+
+test('queue places filters before the full-width search and preserves accessible labels', () => {
+  const ui = setup();
+  const tree = ui.render();
+  const section = ui.find(tree, (node) => node.type === 'section');
+  assert.equal(section.props['aria-label'], 'Claims worklist');
+  const header = ui.find(section, (node) => node.props?.className === 'queueHeader');
+  assert.ok(ui.find(header, (node) => node.type === 'Button' && node.props.children === 'Refresh'));
+  const form = ui.find(section, (node) => node.type === 'form');
+  assert.deepEqual(form.props.children.map((node) => node.props.className), ['filterGrid', 'searchBar', 'filterFooter']);
+  const search = ui.byId('claim-query');
+  assert.equal(search.props['aria-describedby'], 'search-hint');
+  assert.ok(ui.find(form, (node) => node.type === 'label' && node.props.htmlFor === 'claim-query'));
+  ui.cleanup();
+});
+
+test('queue header and search use task-style layout in both themes', () => {
+  const css = postcss.parse(readFileSync(new URL('./claims.module.css', import.meta.url), 'utf8'));
+  const rule = (selector) => css.nodes.find((node) => node.type === 'rule' && node.selector === selector);
+  const value = (selector, property) => rule(selector)?.nodes.find((node) => node.prop === property)?.value;
+  assert.equal(value('.queueHeader', 'background'), 'transparent');
+  assert.equal(value('.queueHeader', 'justify-content'), 'flex-end');
+  assert.equal(value('.queueHeader', 'border-left'), undefined);
+  assert.equal(rule(":global([data-theme='dark']) .queueHeader"), undefined);
+  assert.equal(value('.filterGrid', 'display'), 'flex');
+  assert.equal(value('.searchBar input', 'width'), '100%');
+});
+
+test('refresh reloads the applied filters from page zero without changing drafts', async () => {
+  const ui = setup();
+  await flush();
+  ui.requests[0].resolve(response([1], 2, false));
+  await flush();
+  ui.change('claim-status', 'SUBMITTED');
+  ui.submit();
+  ui.requests[1].resolve(response([2], 2, false));
+  await flush();
+  ui.button('Load More').props.onClick();
+  ui.requests[2].resolve(response([3], 2));
+  await flush();
+  ui.change('claim-query', 'unsaved');
+  ui.button('Refresh').props.onClick();
+  ui.button('Refresh').props.onClick();
+  assert.equal(ui.requests.length, 4);
+  assert.equal(ui.requests[3].page, 0);
+  assert.deepEqual(ui.requests[3].filters, { ...empty, status: 'SUBMITTED' });
+  assert.equal(ui.byId('claim-query').props.value, 'unsaved');
+  ui.requests[3].reject(new Error('Refresh failed'));
+  await flush();
+  ui.button('Try again').props.onClick();
+  assert.equal(ui.requests[4].page, 0);
+  assert.deepEqual(ui.requests[4].filters, ui.requests[3].filters);
+  ui.requests[4].resolve(response([4]));
+  await flush();
+  assert.ok(ui.find(ui.render(), (node) => node.props?.href === '/claims/4'));
+  assert.equal(ui.find(ui.render(), (node) => node.props?.href === '/claims/2'), undefined);
+  assert.equal(ui.byId('claim-query').props.value, 'unsaved');
   ui.cleanup();
 });

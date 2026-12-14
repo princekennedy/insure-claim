@@ -13,7 +13,9 @@ import type {
 
 export type ClaimDashboardSummary = Pick<CustomerSummary,
   'totalClaims' | 'openClaims' | 'settledClaims' | 'rejectedClaims' |
-  'totalClaimedAmount' | 'totalSettledAmount'>;
+  'totalClaimedAmount' | 'totalSettledAmount'> & {
+  totalAgreedRepairAmount: number;
+};
 
 export async function getClaimDashboardSummary(): Promise<ClaimDashboardSummary> {
   return request<ClaimDashboardSummary>('/claims/summary');

@@ -65,3 +65,15 @@ test('rounds excess to the nearest tambala for each job before summing', () => {
   assert.equal(result.excess, 0.02);
   assert.equal(result.insurer, 0.08);
 });
+
+test('sums approved amounts for non-cancelled jobs, including delivered jobs', () => {
+  const jobs = [
+    { status: 'ASSIGNED', approvedAmount: 0.05 },
+    { status: 'DELIVERED', approvedAmount: 10.1 },
+    { status: 'CANCELLED', approvedAmount: 200 },
+    { status: 'IN_REPAIR', approvedAmount: null },
+  ];
+  assert.equal(report.sumAgreedRepairAmounts(jobs), 10.15);
+  assert.equal(report.sumAgreedRepairAmounts([]), 0);
+  assert.throws(() => report.sumAgreedRepairAmounts([{ status: 'ASSIGNED', approvedAmount: -1 }]), /Invalid approved repair amount/);
+});

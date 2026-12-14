@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
-import { Alert, PageHeader, Card, Badge, ProgressBar, EmptyState, Button } from '@/lib/components/ui';
+import { Alert, PageHeader, Badge, ProgressBar, EmptyState, Button } from '@/lib/components/ui';
 import { getClaims } from '@/lib/services/claims';
 import { CLAIM_STATUS_LABELS, formatCurrency, formatDateTime } from '@/lib/types/claim';
 import type { ClaimSummaryResponse, ClaimStatus } from '@/lib/types/claim';
@@ -86,6 +86,10 @@ export default function ClaimsPage() {
     if (!busy.current && failedRequest) void loadClaims(failedRequest);
   };
 
+  const refreshClaims = () => {
+    if (!busy.current) void loadClaims({ page: 0, filters: applied });
+  };
+
   const applyFilters = (filters: Filters) => {
     if (sameFilters(filters, applied)) return;
     setApplied(filters);
@@ -115,26 +119,16 @@ export default function ClaimsPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title="Claims"
-        description="Find, review and manage customer claims."
-      />
+      <div className={styles.pageHeader}>
+        <PageHeader title="Claims" description="Find, review and manage customer claims." />
+      </div>
 
-      <section className={styles.searchPanel} aria-labelledby="filter-heading">
-        <div className={styles.panelHeading}>
-          <div>
-            <p className={styles.eyebrow}>Claims worklist</p>
-            <h2 id="filter-heading">Find a claim</h2>
-            <p>Search across all claims, including older records.</p>
-          </div>
+      <section className={styles.queue} aria-label="Claims worklist" aria-busy={loading}>
+        <div className={styles.queueHeader}>
+          <Button type="button" variant="secondary" size="sm" loading={loading} onClick={refreshClaims}>Refresh</Button>
         </div>
         <form onSubmit={submitFilters} noValidate>
           <div className={styles.filterGrid}>
-            <div className={styles.searchField}>
-              <label htmlFor="claim-query">Search claims</label>
-              <input id="claim-query" type="search" value={draft.query} onChange={(event) => setDraft({ ...draft, query: event.target.value })} placeholder="Claim number, registration or description" />
-              <span className={styles.hint}>Search by claim number, vehicle registration or description.</span>
-            </div>
             <div className={styles.field}>
               <label htmlFor="claim-status">Status</label>
               <select id="claim-status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })}>
@@ -151,6 +145,11 @@ export default function ClaimsPage() {
               <input id="incident-to" type="date" value={draft.to} aria-invalid={!!dateError} aria-describedby={dateError ? 'date-error' : 'date-hint'} onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
             </div>
           </div>
+          <div className={styles.searchBar}>
+            <label className={styles.srOnly} htmlFor="claim-query">Search claims</label>
+            <input id="claim-query" type="search" value={draft.query} onChange={(event) => setDraft({ ...draft, query: event.target.value })} placeholder="Claim number, registration or description" aria-describedby="search-hint" />
+            <span id="search-hint" className={styles.hint}>Search by claim number, vehicle registration or description.</span>
+          </div>
           <div className={styles.filterFooter}>
             <div>
               <p id="date-hint" className={styles.hint}>Incident date range includes both dates.</p>
@@ -162,21 +161,9 @@ export default function ClaimsPage() {
             </div>
           </div>
         </form>
-      </section>
-
-      <div className={styles.resultsHeading}>
-        <div>
-          <h2>Claims results</h2>
-          <p aria-live="polite">
-            {currentResults ? `${results.total} matching ${results.total === 1 ? 'claim' : 'claims'} · ${results.claims.length} shown` : loading ? 'Searching claims…' : 'Results unavailable'}
-          </p>
-        </div>
-        {loading && currentResults && <span className={styles.loadingText} role="status">Loading…</span>}
-      </div>
-
-      {error && (
+        {error && (
         <Alert type="error">
-          <div>
+          <div className={styles.alertContent}>
             <p>{error}</p>
             <Button type="button" variant="secondary" size="sm" onClick={retryLoading}>
               Try again
@@ -195,69 +182,43 @@ export default function ClaimsPage() {
           description={hasFilters ? 'Try adjusting your search or resetting the filters.' : 'Claims submitted by customers will appear here.'}
         />
       ) : results && results.claims.length > 0 ? (
-        <div className={styles.claimsGrid}>
-          {results.claims.map((claim) => (
-            <Link key={claim.id} href={`/claims/${claim.id}`} className={styles.claimLink}>
-              <Card hover className={styles.claimCard}>
-                <div className={styles.claimHeader}>
-                  <div className={styles.claimInfo}>
-                    <span className={styles.claimNumber}>{claim.claimNumber}</span>
-                    <span className={styles.claimType}>
-                      {claim.incidentType.length > 0
-                        ? claim.incidentType.replace('_', ' ').toLowerCase()
-                        : 'Claim'}
-                    </span>
-                  </div>
-                  <Badge variant={getStatusVariant(claim.status)}>
-                    {claim.statusLabel}
-                  </Badge>
-                </div>
-
-                <div className={styles.claimMeta}>
-                  <span>{claim.vehicleRegistration}</span>
-                  <span>·</span>
-                  <span>{formatDateTime(claim.submittedAt)}</span>
-                </div>
-
-                <div className={styles.claimAmounts}>
-                  {claim.estimatedAmount !== null && claim.estimatedAmount !== undefined && (
-                    <span className={styles.amount}>
-                      Estimated: {formatCurrency(claim.estimatedAmount)}
-                    </span>
-                  )}
-                  {claim.approvedAmount !== null && claim.approvedAmount !== undefined && (
-                    <span className={styles.amount}>
-                      Approved: {formatCurrency(claim.approvedAmount)}
-                    </span>
-                  )}
-                </div>
-
-                <div className={styles.claimProgress}>
-                  <ProgressBar value={claim.progressPercent} size="sm" showPercentage />
-                </div>
-
-                {claim.garageName && (
-                  <div className={styles.garageInfo}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
-                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                      <circle cx="12" cy="10" r="3" />
-                    </svg>
-                    {claim.garageName}
-                  </div>
-                )}
-              </Card>
-            </Link>
-          ))}
+        <div className={styles.tableScroll}>
+          <table className={styles.table}>
+            <thead>
+              <tr><th scope="col">Claim number</th><th scope="col">Vehicle &amp; incident</th><th scope="col">Status</th><th scope="col">Garage</th><th scope="col">Amounts</th><th scope="col">Progress</th></tr>
+            </thead>
+            <tbody>
+              {results.claims.map((claim) => (
+                <tr key={claim.id}>
+                  <td><Link href={`/claims/${claim.id}`} className={styles.rowLink}>{claim.claimNumber}</Link><span className={styles.rowMeta}>Submitted {formatDateTime(claim.submittedAt)}</span></td>
+                  <td data-label="Vehicle & incident">{claim.vehicleRegistration}<span className={`${styles.rowMeta} ${styles.claimType}`}>{claim.incidentType.length > 0 ? claim.incidentType.replace(/_/g, ' ').toLowerCase() : 'Claim'}</span></td>
+                  <td data-label="Status"><Badge variant={getStatusVariant(claim.status)}>{claim.statusLabel}</Badge></td>
+                  <td data-label="Garage">{claim.garageName || 'Not assigned'}</td>
+                  <td data-label="Amounts">
+                    {claim.estimatedAmount != null && <span className={styles.amount}>Estimated: {formatCurrency(claim.estimatedAmount)}</span>}
+                    {claim.approvedAmount != null && <span className={styles.amount}>Approved: {formatCurrency(claim.approvedAmount)}</span>}
+                    {claim.estimatedAmount == null && claim.approvedAmount == null && '—'}
+                  </td>
+                  <td data-label="Progress"><div className={styles.progress}><ProgressBar value={claim.progressPercent} size="sm" showPercentage /></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : null}
 
+      <div className={styles.tableFooter} aria-live="polite">
+        <span>{currentResults ? `${results.total} matching ${results.total === 1 ? 'claim' : 'claims'} · ${results.claims.length} shown` : loading ? 'Searching claims…' : 'Results unavailable'}</span>
+        {loading && currentResults && <span className={styles.loadingText} role="status"> · Loading…</span>}
+      </div>
       {currentResults && results.hasMore && results.claims.length > 0 && !error && (
         <div className={styles.loadMore}>
-          <Button type="button" onClick={loadMore} loading={loading}>
+          <Button type="button" variant="secondary" size="sm" onClick={loadMore} loading={loading}>
             Load More
           </Button>
         </div>
       )}
+      </section>
     </div>
   );
 }

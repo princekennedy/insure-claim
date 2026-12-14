@@ -21,15 +21,21 @@ import { getClaimDashboardSummary, getClaims } from '@/lib/services/claims';
 import type { ClaimDashboardSummary } from '@/lib/services/claims';
 import { formatCurrency, formatDate } from '@/lib/types/claim';
 import type { UserResponse, ClaimSummaryResponse } from '@/lib/types';
+import { loadGarageReportJobs } from '../reports/garage/garage-report';
+import { sumAgreedRepairAmounts } from '../reports/financial/financial-report';
 import styles from './dashboard.module.css';
 
 const MIN_LOADING_DURATION_MS = 600;
+const ACCEPTED_CLAIM_STATUSES = [
+  'APPROVED', 'GARAGE_ASSIGNED', 'IN_REPAIR', 'READY_FOR_PICKUP', 'SETTLED', 'CLOSED',
+];
 
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<ClaimDashboardSummary | null>(null);
   const [user, setUser] = useState<UserResponse | null>(null);
   const [recentClaims, setRecentClaims] = useState<ClaimSummaryResponse[]>([]);
+  const [acceptedClaims, setAcceptedClaims] = useState(0);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -42,15 +48,27 @@ export default function DashboardPage() {
       setLoading(true);
       setError('');
       try {
-        const [summaryData, userData, claimsData] = await Promise.all([
+        const [summaryData, userData, claimsData, acceptedData] = await Promise.all([
           getClaimDashboardSummary(),
           getCurrentUser(),
           getClaims(0, 5),
+          getClaims(0, 1, { status: ACCEPTED_CLAIM_STATUSES }),
         ]);
+        if (!Number.isSafeInteger(acceptedData.totalElements) || acceptedData.totalElements < 0) {
+          throw new Error('Invalid accepted claims total in dashboard response.');
+        }
+        if (summaryData.totalAgreedRepairAmount === undefined) {
+          console.warn('Dashboard summary is missing the agreed repair total; calculating it from repair jobs.');
+          summaryData.totalAgreedRepairAmount = sumAgreedRepairAmounts(await loadGarageReportJobs());
+        }
+        if (!Number.isFinite(summaryData.totalAgreedRepairAmount) || summaryData.totalAgreedRepairAmount < 0) {
+          throw new Error('Invalid agreed repair total in dashboard summary.');
+        }
         if (!active) return;
         setSummary(summaryData);
         setUser(userData);
         setRecentClaims(claimsData.content);
+        setAcceptedClaims(acceptedData.totalElements);
       } catch (error) {
         console.error('Failed to load dashboard:', error);
         if (active) setError(error instanceof Error ? error.message : 'Unable to load dashboard.');
@@ -109,8 +127,8 @@ export default function DashboardPage() {
           color="amber"
         />
         <StatCard
-          title="Settled"
-          value={summary.settledClaims}
+          title="Accepted"
+          value={acceptedClaims}
           icon={CheckIcon}
           color="green"
         />
@@ -130,15 +148,9 @@ export default function DashboardPage() {
           <CardContent>
             <div className={styles.financialGrid}>
               <div className={styles.financialItem}>
-                <span className={styles.financialLabel}>Total Claimed</span>
+                <span className={styles.financialLabel}>Total Agreed Repair Amount</span>
                 <span className={styles.financialValue}>
-                  {formatCurrency(summary.totalClaimedAmount)}
-                </span>
-              </div>
-              <div className={styles.financialItem}>
-                <span className={styles.financialLabel}>Total Settled</span>
-                <span className={styles.financialValue}>
-                  {formatCurrency(summary.totalSettledAmount)}
+                  {formatCurrency(summary.totalAgreedRepairAmount)}
                 </span>
               </div>
             </div>
