@@ -20,7 +20,6 @@ class EmailTemplateServiceTest {
 			mailSender = mailSender,
 			configuredFromAddress = "no-reply@example.com",
 			configuredFromName = "Britam InsureClaim",
-			smtpUsername = "",
 			frontendUrl = "https://app.example",
 		)
 

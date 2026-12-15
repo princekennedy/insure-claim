@@ -49,11 +49,13 @@ class NotificationEmailService(
 		))
 	}
 
-	fun sendWelcome(user: User, temporaryPassword: Boolean = false) {
-		val intro = if (temporaryPassword)
-			"An administrator has created your Britam InsureClaim account. Please sign in and change your password immediately."
-		else
-			"Your Britam InsureClaim account has been created successfully. Please verify your email address from the verification message we sent you."
+	fun sendWelcome(user: User, temporaryPassword: Boolean = false, verifyUrl: String? = null) {
+		val hasVerifyLink = !temporaryPassword && !verifyUrl.isNullOrBlank()
+		val intro = when {
+			temporaryPassword -> "An administrator has created your Britam InsureClaim account. Please sign in and change your password immediately."
+			hasVerifyLink -> "Your Britam InsureClaim account has been created successfully. Please verify your email address to secure your account."
+			else -> "Your Britam InsureClaim account has been created successfully. Please verify your email address."
+		}
 		templates.send(BrandedEmail(
 			to = user.email,
 			subject = "Welcome to Britam InsureClaim",
@@ -61,8 +63,8 @@ class NotificationEmailService(
 			heading = "Welcome to InsureClaim",
 			intro = intro,
 			details = listOf("Name" to user.fullName, "Email" to user.email, "Account type" to user.role),
-			ctaLabel = "Open InsureClaim",
-			ctaUrl = templates.frontendLink("/login"),
+			ctaLabel = if (hasVerifyLink) "Verify email" else "Open InsureClaim",
+			ctaUrl = if (hasVerifyLink) verifyUrl else templates.frontendLink("/login"),
 			outro = "If you did not expect this account, please contact support.",
 		))
 	}
