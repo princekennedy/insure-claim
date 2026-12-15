@@ -16,6 +16,7 @@ import { finishDashboardLoading, startDashboardLoading } from '@/lib/components/
 import { getMeSummary, getCurrentUser } from '@/lib/services/auth';
 import { formatCurrency } from '@/lib/types/claim';
 import type { CustomerSummary, UserResponse } from '@/lib/types';
+import welcomeStyles from '@/lib/components/ui/dashboard-welcome.module.css';
 import styles from './dashboard.module.css';
 
 const MIN_LOADING_DURATION_MS = 600;
@@ -60,11 +61,10 @@ export default function CustomerDashboardPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.welcome}>
+      <div className={welcomeStyles.welcome}>
         <PageHeader
-          className={styles.pageHeader}
+          className={welcomeStyles.pageHeader}
           title={user ? `Welcome back, ${user.fullName.split(' ')[0]}` : 'Dashboard'}
-          description="A clear view of your claims and policy information."
         />
       </div>
 

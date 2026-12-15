@@ -51,6 +51,7 @@ test('staff dashboard loads summary and shows a retryable error instead of zero 
       return [{ approvedAmount: 650 }];
     } },
     '../reports/financial/financial-report': { sumAgreedRepairAmounts: (jobs) => jobs[0].approvedAmount },
+    '@/lib/components/ui/dashboard-welcome.module.css': { default: { welcome: 'welcome', pageHeader: 'pageHeader' } },
     './dashboard.module.css': { default: {} },
   };
   const source = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8');
@@ -85,6 +86,11 @@ test('staff dashboard loads summary and shows a retryable error instead of zero 
   await flush();
   tree = render();
   assert.equal(summaryCalls, 2);
+  const welcome = find(tree, (node) => node.props?.className === 'welcome');
+  const header = find(welcome, (node) => node.type === 'PageHeader');
+  assert.equal(header.props.className, 'pageHeader');
+  assert.equal(header.props.title, 'Welcome back, Staff');
+  assert.equal(header.props.description, 'A clear view of claims and financial information.');
   assert.equal(find(tree, (node) => node.props?.title === 'Total Claims').props.value, 7);
   assert.equal(find(tree, (node) => node.props?.title === 'Open Claims').props.value, 3);
   assert.equal(find(tree, (node) => node.props?.title === 'Accepted').props.value, 4);

@@ -114,6 +114,7 @@ class JsonDataSeeder(
 			logger.info("JSON seeding is disabled (insureclaim.seed.enabled=false)")
 			return
 		}
+		removeDemoVehicleData()
 		val resources = resolver.getResources(SEED_PATTERN)
 		if (resources.isEmpty()) {
 			logger.info("No JSON seed files found under classpath:seed")
@@ -319,6 +320,22 @@ class JsonDataSeeder(
 	}
 
 	// ------------------------------------------------------------- vehicles --
+
+	private fun removeDemoVehicleData() {
+		transactionTemplate.executeWithoutResult {
+			listOf("POL-2026-MTR0001", "POL-2026-MTR0002").forEach { policyNumber ->
+				policyRepository.findByPolicyNumber(policyNumber).ifPresent { policy ->
+					policyRepository.delete(policy)
+				}
+			}
+			listOf("KAB-4821", "CBA-9034").forEach { registration ->
+				vehicleRepository.findByRegistrationNumberIgnoreCase(registration).ifPresent { vehicle ->
+					vehicleRepository.delete(vehicle)
+				}
+			}
+		}
+		logger.info("Removed demo vehicle data from the database")
+	}
 
 	private fun seedVehicles(fileName: String, root: JsonNode) {
 		var inserted = 0

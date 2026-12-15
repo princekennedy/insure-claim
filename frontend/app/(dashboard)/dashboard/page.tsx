@@ -23,6 +23,7 @@ import { formatCurrency, formatDate } from '@/lib/types/claim';
 import type { UserResponse, ClaimSummaryResponse } from '@/lib/types';
 import { loadGarageReportJobs } from '../reports/garage/garage-report';
 import { sumAgreedRepairAmounts } from '../reports/financial/financial-report';
+import welcomeStyles from '@/lib/components/ui/dashboard-welcome.module.css';
 import styles from './dashboard.module.css';
 
 const MIN_LOADING_DURATION_MS = 600;
@@ -109,9 +110,13 @@ export default function DashboardPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title={user ? `Welcome back, ${user.fullName.split(' ')[0]}` : 'Dashboard'}
-      />
+      <div className={welcomeStyles.welcome}>
+        <PageHeader
+          className={welcomeStyles.pageHeader}
+          title={user ? `Welcome back, ${user.fullName.split(' ')[0]}` : 'Dashboard'}
+          description="A clear view of claims and financial information."
+        />
+      </div>
 
       <div className={styles.statsGrid}>
         <StatCard

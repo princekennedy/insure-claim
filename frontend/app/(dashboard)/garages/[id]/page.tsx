@@ -12,7 +12,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
-  PageHeader,
   PageLoader,
 } from '@/lib/components/ui';
 import { getGarage, getGarageFeedback } from '@/lib/services/garages';
@@ -115,32 +114,45 @@ export default function GarageDetailPage() {
 
   return (
     <div className={styles.page}>
-      <Link href="/garages" className={styles.backLink}>← All garages</Link>
+      <Link href="/garages" className={styles.backLink}>
+        <span aria-hidden="true">←</span> All garages
+      </Link>
 
-      <PageHeader
-        title={garage.name}
-        description={`${garage.code} · ${garage.address}, ${garage.city}`}
-      />
+      <header className={styles.identity}>
+        <p className={styles.eyebrow}>Garage profile <span aria-hidden="true">/</span> {garage.code}</p>
+        <h1>{garage.name}</h1>
+        <p className={styles.address}>{garage.address}, {garage.city}</p>
+      </header>
 
       <section className={styles.summary} aria-label="Garage rating summary">
-        <div>
+        <div className={styles.primaryStat}>
           <span className={styles.summaryLabel}>Customer rating</span>
-          <strong className={styles.summaryValue}>
-            {garage.ratingCount > 0 ? `${garage.ratingAverage.toFixed(1)} / 5` : 'No ratings'}
-          </strong>
+          {garage.ratingCount > 0 ? (
+            <div className={styles.ratingLine}>
+              <strong className={styles.ratingValue}>{garage.ratingAverage.toFixed(1)}</strong>
+              <div>
+                <span className={styles.ratingScale}>out of 5</span>
+                <span className={styles.summaryStars} aria-label={`${garage.ratingAverage.toFixed(1)} out of 5 stars`}>
+                  {renderStars(garage.ratingAverage)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <strong className={styles.noRating}>No ratings yet</strong>
+          )}
         </div>
-        <div>
+        <div className={styles.secondaryStat}>
           <span className={styles.summaryLabel}>Ratings received</span>
           <strong className={styles.summaryValue}>{garage.ratingCount}</strong>
-        </div>
-        <div>
-          <span className={styles.summaryLabel}>Complaints</span>
-          <strong className={styles.summaryValue}>{garage.complaintCount}</strong>
         </div>
       </section>
 
       <div className={styles.sectionHeading}>
-        <h2>Customer ratings</h2>
+        <div>
+          <p className={styles.eyebrow}>Customer experience</p>
+          <h2>Customer ratings</h2>
+          <p className={styles.sectionDescription}>Feedback submitted for completed work at this garage.</p>
+        </div>
         <Badge variant={garage.performanceStatus === 'GOOD' ? 'success' : garage.performanceStatus === 'WATCH' ? 'warning' : 'danger'}>
           {garage.performanceLabel}
         </Badge>
@@ -165,9 +177,10 @@ export default function GarageDetailPage() {
       ) : feedback.length > 0 ? (
         <div className={styles.feedbackList}>
           {feedback.map((item) => (
-            <Card key={item.id}>
+            <Card key={item.id} className={styles.feedbackCard} padding="lg">
               <CardHeader className={styles.feedbackHeader}>
                 <div>
+                  <p className={styles.feedbackLabel}>Customer feedback</p>
                   <CardTitle>Claim {item.claimNumber}</CardTitle>
                   <p className={styles.meta}>{formatDateTime(item.createdAt)}</p>
                 </div>
@@ -176,9 +189,12 @@ export default function GarageDetailPage() {
                 </Badge>
               </CardHeader>
               <CardContent>
-                <p className={styles.stars} aria-label={`${item.overallRating} out of 5 stars`}>
-                  {renderStars(item.overallRating)}
-                </p>
+                <div className={styles.feedbackRating}>
+                  <span className={styles.stars} aria-label={`${item.overallRating} out of 5 stars`}>
+                    {renderStars(item.overallRating)}
+                  </span>
+                  <span className={styles.ratingCaption}>Overall rating</span>
+                </div>
                 <div className={styles.breakdown}>
                   {item.customerServiceRating != null && (
                     <span className={styles.pill}>Customer service {item.customerServiceRating}</span>
@@ -200,10 +216,10 @@ export default function GarageDetailPage() {
                   )}
                 </div>
                 {item.comments && item.commentVisible && (
-                  <p className={styles.comment}>{item.comments}</p>
+                  <blockquote className={styles.comment}>{item.comments}</blockquote>
                 )}
                 {item.recommendAgain != null && (
-                  <p className={styles.meta}>
+                  <p className={styles.recommendation}>
                     {item.recommendAgain
                       ? 'Customer would choose this garage again'
                       : 'Customer would not choose this garage again'}
