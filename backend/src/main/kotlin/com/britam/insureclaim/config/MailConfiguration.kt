@@ -40,7 +40,7 @@ class MailConfiguration {
 		}
 
 		return JavaMailSenderImpl().apply {
-			this.host = host.ifBlank { "smtp.gmail.com" }
+			this.host = host.trim().ifBlank { "smtp.gmail.com" }
 			this.port = resolvedPort
 			this.username = username
 			this.password = password

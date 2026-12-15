@@ -13,6 +13,8 @@ import com.britam.insureclaim.user.User
 import com.britam.insureclaim.user.UserRepository
 import com.britam.insureclaim.task.ClaimReviewTaskRepository
 import java.time.Instant
+import org.slf4j.LoggerFactory
+import org.springframework.mail.MailException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -39,6 +41,10 @@ class StaffNotificationService(
 	private val users: UserRepository,
 	private val feedbackEmailService: GarageFeedbackNotificationEmailService,
 ) {
+	companion object {
+		private val log = LoggerFactory.getLogger(StaffNotificationService::class.java)
+	}
+
 	@Transactional
 	fun notifyGarageFeedback(claim: Claim, garage: Garage, feedback: GarageFeedback) {
 		val claimId = requireNotNull(claim.id)
@@ -65,13 +71,17 @@ class StaffNotificationService(
 				targetUrl = "/garages/${requireNotNull(garage.id)}",
 			),
 		)
-		feedbackEmailService.sendGarageFeedbackReceived(
-			recipient = recipient,
-			claimNumber = claimNumber,
-			garageName = garage.name,
-			rating = feedback.overallRating,
-			garageId = requireNotNull(garage.id),
-		)
+		try {
+			feedbackEmailService.sendGarageFeedbackReceived(
+				recipient = recipient,
+				claimNumber = claimNumber,
+				garageName = garage.name,
+				rating = feedback.overallRating,
+				garageId = requireNotNull(garage.id),
+			)
+		} catch (ex: MailException) {
+			log.warn("Could not send garage feedback email for claim {} to {}: {}", claimNumber, recipient.email, ex.message)
+		}
 	}
 
 	@Transactional(readOnly = true)
