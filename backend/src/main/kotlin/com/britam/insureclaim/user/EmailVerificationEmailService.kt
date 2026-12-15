@@ -10,13 +10,14 @@ class EmailVerificationEmailService(
 	private val notifications: NotificationEmailService,
 	@Value("\${insureclaim.frontend-url:http://localhost:3000}") private val frontendUrl: String,
 ) {
+	fun verificationUrl(token: String): String = UriComponentsBuilder.fromUriString(frontendUrl.trimEnd('/'))
+		.path("/verify-email")
+		.queryParam("token", token)
+		.build()
+		.encode()
+		.toUriString()
+
 	fun sendVerificationLink(email: String, token: String) {
-		val verifyUrl = UriComponentsBuilder.fromUriString(frontendUrl.trimEnd('/'))
-			.path("/verify-email")
-			.queryParam("token", token)
-			.build()
-			.encode()
-			.toUriString()
-		notifications.sendVerificationLink(email, verifyUrl)
+		notifications.sendVerificationLink(email, verificationUrl(token))
 	}
 }

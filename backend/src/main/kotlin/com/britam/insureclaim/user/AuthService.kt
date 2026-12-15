@@ -62,12 +62,13 @@ class AuthService(
 			emailVerified = false,
 		)
 		val verificationToken = java.util.UUID.randomUUID().toString()
+		val verificationUrl = emailVerificationEmailService.verificationUrl(verificationToken)
 		user.emailVerificationToken = verificationToken
 		user.emailVerificationExpiresAt = Instant.now().plus(emailVerificationTtl)
 		val saved = userRepository.save(user)
 		log.info("Registered new customer {}", saved.id)
 		sendVerificationEmailSafely(saved, verificationToken)
-		sendNotificationSafely("welcome", saved.email) { notificationEmailService.sendWelcome(saved) }
+		sendNotificationSafely("welcome", saved.email) { notificationEmailService.sendWelcome(saved, verifyUrl = verificationUrl) }
 		return issueTokenPair(saved)
 	}
 
@@ -151,7 +152,7 @@ class AuthService(
 		val email = request.email.trim().lowercase(Locale.ROOT)
 		val user = userRepository.findByEmailIgnoreCase(email).orElse(null) ?: return // Silently return
 		val token = java.util.UUID.randomUUID().toString()
-		user.resetToken = token
+		user.resetToken = hashToken(token)
 		user.resetTokenExpiresAt = Instant.now().plus(Duration.ofHours(1))
 		userRepository.save(user)
 		try {
@@ -220,7 +221,7 @@ class AuthService(
 	}
 
 	fun resetPassword(request: ResetPasswordRequest) {
-		val user = userRepository.findByResetToken(request.token)
+		val user = userRepository.findByResetToken(hashToken(request.token.trim()))
 			.orElseThrow { BusinessRuleException("Invalid or expired reset token", "INVALID_TOKEN") }
 
 		val now = Instant.now()

@@ -12,16 +12,14 @@ class EmailTemplateService(
 	private val mailSender: JavaMailSender,
 	@Value("\${insureclaim.mail.from-address:}") private val configuredFromAddress: String,
 	@Value("\${insureclaim.mail.from-name:Britam InsureClaim}") private val configuredFromName: String,
-	@Value("\${EMAIL_USER:}") private val smtpUsername: String,
 	@Value("\${insureclaim.frontend-url:http://localhost:3000}") private val frontendUrl: String,
 ) {
 	fun send(email: BrandedEmail) {
-		val fromAddress = configuredFromAddress.ifBlank { smtpUsername }
-		require(fromAddress.isNotBlank()) { "EMAIL_FROM_ADDRESS or EMAIL_USER must be configured" }
+		require(configuredFromAddress.isNotBlank()) { "EMAIL_FROM_ADDRESS or EMAIL_USER must be configured" }
 
 		val message = mailSender.createMimeMessage()
 		val helper = MimeMessageHelper(message, true, StandardCharsets.UTF_8.name())
-		helper.setFrom(fromAddress, configuredFromName.ifBlank { "Britam InsureClaim" })
+		helper.setFrom(configuredFromAddress, configuredFromName.ifBlank { "Britam InsureClaim" })
 		helper.setTo(email.to)
 		helper.setSubject(email.subject)
 		helper.setText(plainText(email), render(email))
