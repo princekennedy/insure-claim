@@ -12,13 +12,14 @@ class MailConfiguration {
 	@Bean
 	fun javaMailSender(
 		@Value("\${EMAIL_HOST:smtp.gmail.com}") host: String,
-		@Value("\${EMAIL_PORT:587}") port: Int,
+		@Value("\${EMAIL_PORT:587}") port: String,
 		@Value("\${EMAIL_USER:}") username: String,
-		@Value("\${EMAIL_PWD:}") password: String,
+		@Value("\${EMAIL_PASSWORD:\${EMAIL_PWD:}}") password: String,
 		@Value("\${EMAIL_ENCRYPTION:starttls}") encryption: String,
 		@Value("\${EMAIL_SSL:false}") ssl: String,
 	): JavaMailSenderImpl {
-		require(port in 1..65535) { "EMAIL_PORT must be between 1 and 65535" }
+		val resolvedPort = port.trim().toIntOrNull() ?: 587
+		require(resolvedPort in 1..65535) { "EMAIL_PORT must be between 1 and 65535" }
 		val sslEnabled = ssl.toBooleanStrictOrNull()
 			?: throw IllegalArgumentException("EMAIL_SSL must be true or false")
 		val mailProperties = Properties().apply {
@@ -38,8 +39,8 @@ class MailConfiguration {
 		}
 
 		return JavaMailSenderImpl().apply {
-			this.host = host
-			this.port = port
+			this.host = host.ifBlank { "smtp.gmail.com" }
+			this.port = resolvedPort
 			this.username = username
 			this.password = password
 			javaMailProperties = mailProperties
