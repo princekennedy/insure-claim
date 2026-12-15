@@ -18,7 +18,7 @@ class NotificationEmailServiceTest {
 		service.sendWelcome(user, verifyUrl = "https://app.example/verify-email?token=abc")
 
 		val captor = ArgumentCaptor.forClass(BrandedEmail::class.java)
-		Mockito.verify(templates).send(captor.capture())
+		Mockito.verify(templates).send(capturedEmail(captor))
 		val email = captor.value
 		assertEquals("Verify email", email.ctaLabel)
 		assertEquals("https://app.example/verify-email?token=abc", email.ctaUrl)
@@ -35,9 +35,12 @@ class NotificationEmailServiceTest {
 		service.sendWelcome(user, temporaryPassword = true, verifyUrl = "https://app.example/verify-email?token=abc")
 
 		val captor = ArgumentCaptor.forClass(BrandedEmail::class.java)
-		Mockito.verify(templates).send(captor.capture())
+		Mockito.verify(templates).send(capturedEmail(captor))
 		val email = captor.value
 		assertEquals("Open InsureClaim", email.ctaLabel)
 		assertEquals("https://app.example/login", email.ctaUrl)
 	}
+
+	private fun capturedEmail(captor: ArgumentCaptor<BrandedEmail>): BrandedEmail =
+		captor.capture() ?: BrandedEmail(to = "", subject = "", preheader = "", heading = "", intro = "")
 }
