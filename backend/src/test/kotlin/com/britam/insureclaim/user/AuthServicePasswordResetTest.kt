@@ -52,7 +52,7 @@ class AuthServicePasswordResetTest {
 		authService.forgotPassword(ForgotPasswordRequest(email = "customer@example.com"))
 
 		val tokenCaptor = ArgumentCaptor.forClass(String::class.java)
-		Mockito.verify(passwordResetEmailService).sendResetLink(Mockito.eq("customer@example.com"), tokenCaptor.capture())
+		Mockito.verify(passwordResetEmailService).sendResetLink(eqString("customer@example.com"), capturedToken(tokenCaptor))
 		val rawToken = tokenCaptor.value
 		val expectedHash = hash(rawToken)
 
@@ -67,6 +67,10 @@ class AuthServicePasswordResetTest {
 		assertNull(user.resetToken)
 		assertEquals("new-hash", user.password)
 	}
+
+	private fun eqString(value: String): String = Mockito.eq(value) ?: value
+
+	private fun capturedToken(captor: ArgumentCaptor<String>): String = captor.capture() ?: ""
 
 	private fun hash(token: String): String {
 		val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
