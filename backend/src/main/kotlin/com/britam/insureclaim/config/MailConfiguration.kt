@@ -20,7 +20,7 @@ class MailConfiguration {
 	): JavaMailSenderImpl {
 		val resolvedPort = port.trim().toIntOrNull() ?: 587
 		require(resolvedPort in 1..65535) { "EMAIL_PORT must be between 1 and 65535" }
-		val sslEnabled = ssl.toBooleanStrictOrNull()
+		val sslEnabled = ssl.trim().ifBlank { "false" }.toBooleanStrictOrNull()
 			?: throw IllegalArgumentException("EMAIL_SSL must be true or false")
 		val mailProperties = Properties().apply {
 			setProperty("mail.smtp.auth", "true")
