@@ -11,10 +11,10 @@ class MailConfiguration {
 
 	@Bean
 	fun javaMailSender(
-		@Value("\${EMAIL_HOST:smtp.gmail.com}") host: String,
-		@Value("\${EMAIL_PORT:587}") port: String,
-		@Value("\${EMAIL_USER:}") username: String,
-		@Value("\${EMAIL_PASSWORD:\${EMAIL_PWD:}}") password: String,
+		@Value("\${spring.mail.host:smtp.gmail.com}") host: String,
+		@Value("\${spring.mail.port:587}") port: String,
+		@Value("\${spring.mail.username:}") username: String,
+		@Value("\${spring.mail.password:}") password: String,
 		@Value("\${EMAIL_ENCRYPTION:starttls}") encryption: String,
 		@Value("\${EMAIL_SSL:false}") ssl: String,
 	): JavaMailSenderImpl {
@@ -22,9 +22,10 @@ class MailConfiguration {
 		require(resolvedPort in 1..65535) { "EMAIL_PORT must be between 1 and 65535" }
 		val sslEnabled = ssl.trim().ifBlank { "false" }.toBooleanStrictOrNull()
 			?: throw IllegalArgumentException("EMAIL_SSL must be true or false")
+		val resolvedEncryption = encryption.trim().ifBlank { "starttls" }.lowercase()
 		val mailProperties = Properties().apply {
 			setProperty("mail.smtp.auth", "true")
-			when (encryption.trim().lowercase()) {
+			when (resolvedEncryption) {
 				"starttls" -> {
 					require(!sslEnabled) { "EMAIL_SSL must be false when EMAIL_ENCRYPTION is starttls" }
 					setProperty("mail.smtp.starttls.enable", "true")
