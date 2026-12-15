@@ -19,6 +19,38 @@ class MigrationDiscoveryTest {
 		val migrations = flyway.info().all()
 		assertEquals("feedback dimensions", migrations.single { it.version?.version == "10" }.description)
 		assertEquals("kyc review assignment", migrations.single { it.version?.version == "16" }.description)
+		assertEquals("password reset otp audit columns", migrations.single { it.version?.version == "21" }.description)
+	}
+
+	@Test
+	fun `password reset otp migration adds audit columns without losing existing records`() {
+		DriverManager.getConnection("jdbc:h2:mem:otp-audit-migration;MODE=PostgreSQL", "sa", "").use { connection ->
+			connection.createStatement().use { statement ->
+				statement.execute("CREATE DOMAIN TIMESTAMPTZ AS TIMESTAMP WITH TIME ZONE")
+				statement.execute("CREATE TABLE users (id BIGINT PRIMARY KEY)")
+				statement.execute("INSERT INTO users VALUES (1)")
+			}
+			val url = "jdbc:h2:mem:otp-audit-migration;MODE=PostgreSQL"
+			Flyway.configure().dataSource(url, "sa", "").baselineOnMigrate(true).baselineVersion("19")
+				.target("20").locations("classpath:db/migration").load().migrate()
+			connection.createStatement().use { statement ->
+				statement.execute("INSERT INTO password_reset_otps (user_id, email, otp_hash, expires_at) VALUES (1, 'user@example.com', 'hash', CURRENT_TIMESTAMP)")
+			}
+			Flyway.configure().dataSource(url, "sa", "").locations("classpath:db/migration").load().migrate()
+			connection.createStatement().use { statement ->
+				statement.executeQuery("SELECT created_by, updated_by FROM password_reset_otps").use { rows ->
+					check(rows.next())
+					assertEquals(null, rows.getObject(1))
+					assertEquals(null, rows.getObject(2))
+				}
+				statement.execute("UPDATE password_reset_otps SET created_by = 1, updated_by = 1")
+				statement.executeQuery("SELECT created_by, updated_by FROM password_reset_otps").use { rows ->
+					check(rows.next())
+					assertEquals(1L, rows.getLong(1))
+					assertEquals(1L, rows.getLong(2))
+				}
+			}
+		}
 	}
 
 	@Test
