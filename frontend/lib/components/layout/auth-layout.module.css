@@ -27,6 +27,18 @@
   padding: 2rem;
 }
 
+.card:has([data-staff-login]) {
+  max-width: 880px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.card:has([data-customer-login]) {
+  max-width: 1000px;
+  padding: 0;
+  overflow: hidden;
+}
+
 @media (max-width: 520px) {
   .main {
     padding: 1.5rem 1rem;
