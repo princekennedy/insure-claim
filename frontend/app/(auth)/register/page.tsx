@@ -25,7 +25,6 @@ export default function RegisterPage() {
     password: '',
     fullName: '',
     phone: '',
-    nic: '',
   });
   const [phoneValue, setPhoneValue] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -135,228 +134,228 @@ export default function RegisterPage() {
 
   if (success) {
     return (
-      <div className={styles.form}>
-        <div className={styles.intro}>
-          <h1 className={styles.title}>Check your inbox</h1>
-          <p className={styles.subtitle}>
-            Your account is ready. We sent a verification link to <strong>{formData.email}</strong>.
-          </p>
-        </div>
+      <div className={styles.cardContent} data-customer-register>
+        <section className={styles.formPanel} aria-label="Account verification">
+          <div className={styles.form}>
+            <div className={styles.intro}>
+              <p className={styles.formEyebrow}>Registration complete</p>
+              <h1 className={styles.title}>Check your inbox</h1>
+              <p className={styles.subtitle}>
+                Your account is ready. We sent a verification link to <strong>{formData.email}</strong>.
+              </p>
+            </div>
 
-        <div className={styles.successPanel} role="status">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={styles.successIcon} aria-hidden="true">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-            <path d="m9 11 3 3L22 4" />
-          </svg>
-          <p>
-            Open the link within 24 hours to verify your address. You can keep using your
-            dashboard while you wait.
-          </p>
-        </div>
+            <div className={styles.successPanel} role="status">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={styles.successIcon} aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <path d="m9 11 3 3L22 4" />
+              </svg>
+              <p>
+                Open the link within 24 hours to verify your address. You can keep using your
+                dashboard while you wait.
+              </p>
+            </div>
 
-        {resendMessage && (
-          <div className={styles.notice} role="status">
-            {resendMessage}
+            {resendMessage && (
+              <div className={styles.notice} role="status">
+                {resendMessage}
+              </div>
+            )}
+
+            {resendError && (
+              <div className={styles.error} role="alert">
+                {resendError}
+              </div>
+            )}
+
+            <div className={styles.actions}>
+              <Button type="button" variant="secondary" onClick={handleResend} loading={resending}>
+                Resend email
+              </Button>
+              <Button type="button" onClick={() => router.push('/dashboard')}>
+                Go to dashboard
+              </Button>
+            </div>
+
+            <p className={styles.homeLink}>
+              <Link href="/" className={styles.link}>
+                Back to home
+              </Link>
+            </p>
           </div>
-        )}
-
-        {resendError && (
-          <div className={styles.error} role="alert">
-            {resendError}
-          </div>
-        )}
-
-        <div className={styles.actions}>
-          <Button type="button" variant="secondary" onClick={handleResend} loading={resending}>
-            Resend email
-          </Button>
-          <Button type="button" onClick={() => router.push('/dashboard')}>
-            Go to dashboard
-          </Button>
-        </div>
-
-        <p className={styles.homeLink}>
-          <Link href="/" className={styles.link}>
-            Back to home
-          </Link>
-        </p>
+        </section>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className={styles.form} noValidate>
-      <div className={styles.intro}>
-        <h1 className={styles.title}>Create your account</h1>
-        <p className={styles.subtitle}>Join Britam to file and track your claims online</p>
-      </div>
+    <div className={styles.cardContent} data-customer-register>
+      <section className={styles.formPanel} aria-label="Create your account">
+        <form onSubmit={handleSubmit} className={styles.form} noValidate>
+          <div className={styles.intro}>
+            <p className={styles.formEyebrow}>Get started</p>
+            <h1 className={styles.title}>Create your account</h1>
+            <p className={styles.subtitle}>Join Britam to file and track your claims online</p>
+          </div>
 
-      <div className={styles.steps} aria-label="Registration progress">
-        <div className={`${styles.step} ${step === 1 ? styles.stepActive : styles.stepDone}`}>
-          <span className={styles.stepNumber}>
-            {step > 1 ? (
-              <svg viewBox="0 0 20 20" fill="currentColor" className={styles.checkIcon}>
+          <div className={styles.steps} aria-label="Registration progress">
+            <div className={`${styles.step} ${step === 1 ? styles.stepActive : styles.stepDone}`}>
+              <span className={styles.stepNumber}>
+                {step > 1 ? (
+                  <svg viewBox="0 0 20 20" fill="currentColor" className={styles.checkIcon}>
+                    <path
+                      fillRule="evenodd"
+                      d="M16.704 5.29a1 1 0 010 1.42l-7.5 7.5a1 1 0 01-1.42 0l-3.5-3.5a1 1 0 011.42-1.42L8.5 12.09l6.79-6.8a1 1 0 011.414 0z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                ) : (
+                  '1'
+                )}
+              </span>
+              <span className={styles.stepLabel}>Your details</span>
+            </div>
+
+            <span
+              className={`${styles.connector} ${step > 1 ? styles.connectorDone : ''}`}
+              aria-hidden="true"
+            />
+
+            <div className={`${styles.step} ${step === 2 ? styles.stepActive : ''}`}>
+              <span className={styles.stepNumber}>2</span>
+              <span className={styles.stepLabel}>Security</span>
+            </div>
+          </div>
+
+          {error && (
+            <div className={styles.error} role="alert">
+              <svg viewBox="0 0 20 20" fill="currentColor" className={styles.errorIcon}>
                 <path
                   fillRule="evenodd"
-                  d="M16.704 5.29a1 1 0 010 1.42l-7.5 7.5a1 1 0 01-1.42 0l-3.5-3.5a1 1 0 011.42-1.42L8.5 12.09l6.79-6.8a1 1 0 011.414 0z"
+                  d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
                   clipRule="evenodd"
                 />
               </svg>
-            ) : (
-              '1'
-            )}
-          </span>
-          <span className={styles.stepLabel}>Your details</span>
-        </div>
-
-        <span
-          className={`${styles.connector} ${step > 1 ? styles.connectorDone : ''}`}
-          aria-hidden="true"
-        />
-
-        <div className={`${styles.step} ${step === 2 ? styles.stepActive : ''}`}>
-          <span className={styles.stepNumber}>2</span>
-          <span className={styles.stepLabel}>Security</span>
-        </div>
-      </div>
-
-      {error && (
-        <div className={styles.error} role="alert">
-          <svg viewBox="0 0 20 20" fill="currentColor" className={styles.errorIcon}>
-            <path
-              fillRule="evenodd"
-              d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-              clipRule="evenodd"
-            />
-          </svg>
-          {error}
-        </div>
-      )}
-
-      {step === 1 ? (
-        <div className={styles.fields}>
-          <Input
-            label="Full name"
-            name="fullName"
-            value={formData.fullName}
-            onChange={handleChange}
-            placeholder="John Doe"
-            error={fieldErrors.fullName}
-            autoComplete="name"
-          />
-
-          <Input
-            label="Email address"
-            type="email"
-            name="email"
-            value={formData.email}
-            onChange={handleChange}
-            placeholder="you@example.com"
-            error={fieldErrors.email}
-            autoComplete="email"
-          />
-
-          <PhoneInput
-            label="Phone number"
-            value={phoneValue}
-            onValueChange={(value) => {
-              setPhoneValue(value);
-              setFormData((prev) => ({ ...prev, phone: value }));
-              if (fieldErrors.phone) {
-                setFieldErrors((prev) => ({ ...prev, phone: undefined }));
-              }
-            }}
-            placeholder="712345678"
-            error={fieldErrors.phone}
-            defaultCountry="MW"
-          />
-
-          <Input
-            label="National ID (NIC)"
-            type="text"
-            name="nic"
-            value={formData.nic}
-            onChange={handleChange}
-            placeholder="As printed on your ID"
-            hint="Optional"
-          />
-
-          <Button type="submit" fullWidth>
-            Continue
-          </Button>
-        </div>
-      ) : (
-        <div className={styles.fields}>
-          <div className={styles.summary}>
-            <div className={styles.summaryRow}>
-              <span className={styles.summaryLabel}>Name</span>
-              <span className={styles.summaryValue}>{formData.fullName}</span>
+              {error}
             </div>
-            <div className={styles.summaryRow}>
-              <span className={styles.summaryLabel}>Email</span>
-              <span className={styles.summaryValue}>{formData.email}</span>
-            </div>
-            <button type="button" className={styles.editLink} onClick={() => setStep(1)}>
-              Edit details
-            </button>
-          </div>
+          )}
 
-          <PasswordInput
-            label="Password"
-            name="password"
-            value={formData.password}
-            onChange={handleChange}
-            placeholder="Min 10 characters"
-            error={fieldErrors.password}
-            autoComplete="new-password"
-            showStrength
-          />
-
-          <div className={styles.securityNote}>
-            <svg viewBox="0 0 20 20" fill="currentColor" className={styles.lockIcon}>
-              <path
-                fillRule="evenodd"
-                d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
-                clipRule="evenodd"
+          {step === 1 ? (
+            <div className={styles.fields}>
+              <Input
+                label="Full name"
+                name="fullName"
+                value={formData.fullName}
+                onChange={handleChange}
+                placeholder="John Doe"
+                error={fieldErrors.fullName}
+                autoComplete="name"
               />
-            </svg>
-            <span>Secure registration with end-to-end encryption</span>
-          </div>
 
-          <div className={styles.actions}>
-            <Button type="button" variant="secondary" onClick={() => setStep(1)}>
-              Back
-            </Button>
-            <Button type="submit" loading={loading}>
-              Create account
-            </Button>
-          </div>
+              <Input
+                label="Email address"
+                type="email"
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="you@example.com"
+                error={fieldErrors.email}
+                autoComplete="email"
+              />
 
-          <p className={styles.privacyNote}>
-            By creating an account, you agree to our{' '}
-            <Link href="/terms" className={styles.link}>
-              Terms of Service
-            </Link>{' '}
-            and{' '}
-            <Link href="/privacy" className={styles.link}>
-              Privacy Policy
+              <PhoneInput
+                label="Phone number"
+                value={phoneValue}
+                onValueChange={(value) => {
+                  setPhoneValue(value);
+                  setFormData((prev) => ({ ...prev, phone: value }));
+                  if (fieldErrors.phone) {
+                    setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                  }
+                }}
+                placeholder="712345678"
+                error={fieldErrors.phone}
+                defaultCountry="MW"
+              />
+
+              <Button type="submit" fullWidth>
+                Continue
+              </Button>
+            </div>
+          ) : (
+            <div className={styles.fields}>
+              <div className={styles.summary}>
+                <div className={styles.summaryRow}>
+                  <span className={styles.summaryLabel}>Name</span>
+                  <span className={styles.summaryValue}>{formData.fullName}</span>
+                </div>
+                <div className={styles.summaryRow}>
+                  <span className={styles.summaryLabel}>Email</span>
+                  <span className={styles.summaryValue}>{formData.email}</span>
+                </div>
+                <button type="button" className={styles.editLink} onClick={() => setStep(1)}>
+                  Edit details
+                </button>
+              </div>
+
+              <PasswordInput
+                label="Password"
+                name="password"
+                value={formData.password}
+                onChange={handleChange}
+                placeholder="Min 10 characters"
+                error={fieldErrors.password}
+                autoComplete="new-password"
+                showStrength
+              />
+
+              <div className={styles.securityNote}>
+                <svg viewBox="0 0 20 20" fill="currentColor" className={styles.lockIcon}>
+                  <path
+                    fillRule="evenodd"
+                    d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                <span>Secure registration with end-to-end encryption</span>
+              </div>
+
+              <div className={styles.actions}>
+                <Button type="button" variant="secondary" onClick={() => setStep(1)}>
+                  Back
+                </Button>
+                <Button type="submit" loading={loading}>
+                  Create account
+                </Button>
+              </div>
+
+              <p className={styles.privacyNote}>
+                By creating an account, you agree to our{' '}
+                <Link href="/terms" className={styles.link}>
+                  Terms of Service
+                </Link>{' '}
+                and{' '}
+                <Link href="/privacy" className={styles.link}>
+                  Privacy Policy
+                </Link>
+              </p>
+            </div>
+          )}
+
+          <p className={styles.footer}>
+            Already have an account?{' '}
+            <Link href="/login" className={styles.link}>
+              Sign in
             </Link>
           </p>
-        </div>
-      )}
 
-      <p className={styles.footer}>
-        Already have an account?{' '}
-        <Link href="/login" className={styles.link}>
-          Sign in
-        </Link>
-      </p>
-
-      <p className={styles.homeLink}>
-        <Link href="/" className={styles.link}>
-          Back to home
-        </Link>
-      </p>
-    </form>
+          <p className={styles.homeLink}>
+            <Link href="/" className={styles.link}>
+              Back to home
+            </Link>
+          </p>
+        </form>
+      </section>
+    </div>
   );
 }

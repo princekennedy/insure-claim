@@ -211,12 +211,6 @@ export default function LoginPage() {
             {loading ? 'Signing in…' : ''}
           </span>
 
-          <div className={styles.forgotRow}>
-            <Link href="/forgot-password" className={styles.link}>
-              Forgot password?
-            </Link>
-          </div>
-
           <p className={styles.footer}>
             Don&apos;t have an account?{' '}
             <Link href="/register" className={styles.link}>

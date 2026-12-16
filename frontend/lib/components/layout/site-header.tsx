@@ -12,8 +12,6 @@ export function SiteHeader() {
           </div>
         </Link>
         <nav className={styles.nav}>
-          <Link href="/login" className={styles.navLink}>Track Claim</Link>
-          <Link href="/login" className={styles.navLink}>Feedback</Link>
           <Link href="/staff/login" className={styles.navLink}>Staff Portal</Link>
           <Link href="/login" className={styles.navButton}>Sign In</Link>
         </nav>

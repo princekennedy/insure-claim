@@ -1,7 +1,36 @@
+.cardContent {
+  overflow: hidden;
+  border-radius: inherit;
+  color: var(--theme-text-primary);
+}
+
+.formEyebrow {
+  margin: 0 0 0.75rem;
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.formEyebrow {
+  color: #087c83;
+}
+
+.formPanel {
+  display: flex;
+  width: 100%;
+  max-width: 520px;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 auto;
+  padding: 2.75rem 3.25rem;
+}
+
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.1rem;
 }
 
 .intro {
@@ -10,17 +39,24 @@
   gap: 0.25rem;
 }
 
+.formEyebrow {
+  margin: 0 0 0.15rem;
+}
+
 .title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--theme-text-primary);
   margin: 0;
+  color: var(--theme-text-primary);
+  font-size: 1.65rem;
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
 }
 
 .subtitle {
-  font-size: 0.875rem;
-  color: var(--theme-text-muted);
-  margin: 0;
+  margin: 0.35rem 0 0;
+  color: var(--theme-text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
 }
 
 .steps {
@@ -30,7 +66,7 @@
   padding: 0.875rem 1rem;
   background-color: var(--theme-surface-muted);
   border: 1px solid var(--theme-border);
-  border-radius: 0.75rem;
+  border-radius: 0.7rem;
 }
 
 .step {
@@ -56,16 +92,16 @@
 }
 
 .stepLabel {
+  color: var(--theme-text-muted);
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--theme-text-muted);
   transition: color 0.2s ease;
 }
 
 .stepActive .stepNumber {
-  background-color: #2563eb;
-  border-color: #2563eb;
-  color: white;
+  color: #fff;
+  border-color: #087c83;
+  background-color: #087c83;
 }
 
 .stepActive .stepLabel,
@@ -74,9 +110,9 @@
 }
 
 .stepDone .stepNumber {
-  background-color: #10b981;
-  border-color: #10b981;
-  color: white;
+  color: #fff;
+  border-color: #087c83;
+  background-color: #087c83;
 }
 
 .checkIcon {
@@ -93,13 +129,18 @@
 }
 
 .connectorDone {
-  background-color: #10b981;
+  background-color: #087c83;
 }
 
 .fields {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.fields :global(input) {
+  min-height: 46px;
+  border-radius: 0.5rem;
 }
 
 .summary {
@@ -135,11 +176,11 @@
 .editLink {
   align-self: flex-start;
   padding: 0;
+  color: #0759a5;
   background: none;
   border: none;
-  color: #2563eb;
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -158,14 +199,15 @@
 
 .error {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
   padding: 0.75rem;
-  background-color: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 0.375rem;
-  color: #991b1b;
+  color: #9e2c24;
+  background: #fff4f2;
+  border: 1px solid #efc4bf;
+  border-radius: 0.55rem;
   font-size: 0.875rem;
+  line-height: 1.45;
 }
 
 .successPanel {
@@ -173,10 +215,10 @@
   align-items: flex-start;
   gap: 0.75rem;
   padding: 1rem;
-  background-color: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  border-radius: 0.5rem;
   color: #065f46;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: 0.55rem;
   font-size: 0.875rem;
 }
 
@@ -189,15 +231,15 @@
   width: 1.5rem;
   height: 1.5rem;
   flex-shrink: 0;
-  color: #10b981;
+  color: #087c83;
 }
 
 .notice {
   padding: 0.75rem;
-  background-color: rgba(37, 99, 235, 0.08);
-  border: 1px solid rgba(37, 99, 235, 0.2);
-  border-radius: 0.375rem;
   color: #1e40af;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px solid rgba(37, 99, 235, 0.2);
+  border-radius: 0.45rem;
   font-size: 0.875rem;
 }
 
@@ -212,39 +254,41 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.75rem;
-  background-color: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.2);
-  border-radius: 0.375rem;
+  color: var(--theme-text-secondary);
+  background-color: var(--theme-surface-muted);
+  border: 1px solid var(--theme-border);
+  border-radius: 0.45rem;
   font-size: 0.8125rem;
-  color: #065f46;
 }
 
 .lockIcon {
   width: 1rem;
   height: 1rem;
   flex-shrink: 0;
-  color: #10b981;
+  color: #087c83;
 }
 
 .privacyNote {
-  font-size: 0.75rem;
-  color: var(--theme-text-muted);
-  text-align: center;
   margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
   line-height: 1.5;
+  text-align: center;
 }
 
 .footer {
-  font-size: 0.875rem;
+  margin: 0.15rem 0 0;
   color: var(--theme-text-muted);
+  font-size: 0.875rem;
   text-align: center;
-  margin: 0.25rem 0 0 0;
 }
 
 .link {
-  color: #2563eb;
-  font-weight: 500;
+  color: #0759a5;
+  font-size: 0.875rem;
+  font-weight: 600;
   text-decoration: none;
+  text-underline-offset: 0.2em;
 }
 
 .link:hover {
@@ -252,18 +296,109 @@
 }
 
 .homeLink {
-  font-size: 0.875rem;
-  color: var(--theme-text-subtle);
+  margin: -0.25rem 0 0;
+  color: var(--theme-text-muted);
+  font-size: 0.84rem;
   text-align: center;
-  margin: 0;
 }
 
-@media (max-width: 420px) {
-  .stepLabel {
-    display: none;
+.editLink:focus-visible,
+.link:focus-visible,
+.fields :global(button:focus-visible) {
+  border-radius: 0.4rem;
+  outline: 3px solid rgba(0, 102, 204, 0.42);
+  outline-offset: 3px;
+}
+
+:global(:root[data-theme='dark']) .formEyebrow,
+:global(:root[data-theme='dark']) .lockIcon {
+  color: #65cfbf;
+}
+
+:global(:root[data-theme='dark']) .error {
+  color: #fecaca;
+  border-color: #7f3434;
+  background: #3a2025;
+}
+
+:global(:root[data-theme='dark']) .successPanel {
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.25);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+:global(:root[data-theme='dark']) .notice {
+  color: #bfdbfe;
+  border-color: rgba(96, 165, 250, 0.28);
+  background: rgba(37, 99, 235, 0.14);
+}
+
+:global(:root[data-theme='dark']) .link,
+:global(:root[data-theme='dark']) .editLink {
+  color: #8fc5ff;
+}
+
+@media (max-width: 800px) {
+  .formPanel {
+    padding: 2.5rem 2rem;
+  }
+}
+
+@media (max-width: 620px) {
+  .formPanel {
+    max-width: none;
+    padding: 1.65rem 1.5rem 1.75rem;
   }
 
-  .actions {
-    flex-direction: column;
+  .title {
+    font-size: 1.4rem;
+  }
+
+  .form {
+    gap: 1rem;
+  }
+}
+
+@media (max-width: 370px) {
+  .formPanel {
+    padding-right: 1.15rem;
+    padding-left: 1.15rem;
+  }
+
+  .steps {
+    gap: 0.45rem;
+    padding-right: 0.65rem;
+    padding-left: 0.65rem;
+  }
+
+  .step {
+    gap: 0.35rem;
+  }
+
+  .stepLabel {
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepNumber,
+  .stepLabel,
+  .connector,
+  .link {
+    transition: none;
+  }
+}
+
+@media (min-width: 621px) and (max-height: 850px) {
+  .formPanel {
+    padding: 2rem;
+  }
+
+  .form {
+    gap: 0.9rem;
+  }
+
+  .fields {
+    gap: 0.9rem;
   }
 }

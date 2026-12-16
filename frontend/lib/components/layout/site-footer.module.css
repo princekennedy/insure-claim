@@ -14,36 +14,6 @@
   gap: 1rem;
 }
 
-.footerBrand {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  color: white;
-  font-weight: 600;
-}
-
-.footerLogo {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-
-.footerLinks {
-  display: flex;
-  gap: 2rem;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.footerLinks a {
-  color: var(--theme-text-subtle);
-  text-decoration: none;
-  transition: color 0.15s ease;
-}
-
-.footerLinks a:hover {
-  color: white;
-}
-
 .footerCopy {
   font-size: 0.875rem;
   margin: 0;
@@ -53,9 +23,5 @@
 @media (max-width: 640px) {
   .footer {
     padding: 1.5rem 1rem;
-  }
-
-  .footerLinks {
-    gap: 1rem 1.5rem;
   }
 }
